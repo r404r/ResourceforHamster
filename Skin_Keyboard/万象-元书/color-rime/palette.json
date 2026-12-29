@@ -1,0 +1,190 @@
+{
+  "dark": {
+    "canvas": "#18191D",
+    "ink": "#EBEBF0",
+    "keys": [
+      {
+        "normal": [
+          "#1696BCEA",
+          "#4FD2F6F0"
+        ],
+        "highlight": [
+          "#37A5C5F4",
+          "#68D8F7F8"
+        ],
+        "edge": "#084C62F4"
+      },
+      {
+        "normal": [
+          "#227FC5EA",
+          "#5BBBF9F0"
+        ],
+        "highlight": [
+          "#4191CDF4",
+          "#72C5FAF8"
+        ],
+        "edge": "#0D3F67F4"
+      },
+      {
+        "normal": [
+          "#2B66C6EA",
+          "#67A3FBF0"
+        ],
+        "highlight": [
+          "#497BCEF4",
+          "#7CB0FCF8"
+        ],
+        "edge": "#123269F4"
+      },
+      {
+        "normal": [
+          "#4E55C6EA",
+          "#8C93FBF0"
+        ],
+        "highlight": [
+          "#676DCEF4",
+          "#9CA2FCF8"
+        ],
+        "edge": "#242866F4"
+      },
+      {
+        "normal": [
+          "#6F43C5EA",
+          "#AE7EFBF0"
+        ],
+        "highlight": [
+          "#835DCDF4",
+          "#B990FCF8"
+        ],
+        "edge": "#371E67F4"
+      },
+      {
+        "normal": [
+          "#933DC0EA",
+          "#D278F7F0"
+        ],
+        "highlight": [
+          "#A258C9F4",
+          "#D88BF8F8"
+        ],
+        "edge": "#491A63F4"
+      },
+      {
+        "normal": [
+          "#B53690EA",
+          "#F271CDF0"
+        ],
+        "highlight": [
+          "#BF52A0F4",
+          "#F485D4F8"
+        ],
+        "edge": "#5C1747F4"
+      },
+      {
+        "normal": [
+          "#C23670EA",
+          "#FB71AAF0"
+        ],
+        "highlight": [
+          "#CB5284F4",
+          "#FC85B6F8"
+        ],
+        "edge": "#631737F4"
+      }
+    ]
+  },
+  "light": {
+    "canvas": "#EEF0F6",
+    "ink": "#333340",
+    "keys": [
+      {
+        "normal": [
+          "#1696BCEE",
+          "#4FD2F6F2"
+        ],
+        "highlight": [
+          "#37A5C5F4",
+          "#68D8F7F8"
+        ],
+        "edge": "#084C62F4"
+      },
+      {
+        "normal": [
+          "#227FC5EE",
+          "#5BBBF9F2"
+        ],
+        "highlight": [
+          "#4191CDF4",
+          "#72C5FAF8"
+        ],
+        "edge": "#0D3F67F4"
+      },
+      {
+        "normal": [
+          "#2B66C6EE",
+          "#67A3FBF2"
+        ],
+        "highlight": [
+          "#497BCEF4",
+          "#7CB0FCF8"
+        ],
+        "edge": "#123269F4"
+      },
+      {
+        "normal": [
+          "#4E55C6EE",
+          "#8C93FBF2"
+        ],
+        "highlight": [
+          "#676DCEF4",
+          "#9CA2FCF8"
+        ],
+        "edge": "#242866F4"
+      },
+      {
+        "normal": [
+          "#6F43C5EE",
+          "#AE7EFBF2"
+        ],
+        "highlight": [
+          "#835DCDF4",
+          "#B990FCF8"
+        ],
+        "edge": "#371E67F4"
+      },
+      {
+        "normal": [
+          "#933DC0EE",
+          "#D278F7F2"
+        ],
+        "highlight": [
+          "#A258C9F4",
+          "#D88BF8F8"
+        ],
+        "edge": "#491A63F4"
+      },
+      {
+        "normal": [
+          "#B53690EE",
+          "#F271CDF2"
+        ],
+        "highlight": [
+          "#BF52A0F4",
+          "#F485D4F8"
+        ],
+        "edge": "#5C1747F4"
+      },
+      {
+        "normal": [
+          "#C23670EE",
+          "#FB71AAF2"
+        ],
+        "highlight": [
+          "#CB5284F4",
+          "#FC85B6F8"
+        ],
+        "edge": "#631737F4"
+      }
+    ]
+  }
+}

@@ -22,6 +22,13 @@ VISUAL = {
     'lowerEdgeColor', 'normalBorderColor', 'highlightBorderColor', 'fontFamily',
     'contentMode', 'insets',
 }
+COLOR_VISUAL = {
+    'backgroundColor', 'highlightBackgroundColor', 'preferredBackgroundColor',
+    'textColor', 'commentColor', 'indexColor', 'separatorColor',
+    'preferredTextColor', 'preferredCommentColor', 'preferredIndexColor',
+    'colorLocation', 'colorStartPoint', 'colorEndPoint', 'colorGradientType',
+    'normalShadowColor', 'highlightShadowColor', 'shadowOpacity',
+}
 KEEP_INSETS_UNDER = {'keyboardStyle', 'split'}  # 容器边距影响触摸区（ADR-0005）；split 态的边距决定靠右键盘（RIME-20261028-001），保留
 
 
@@ -80,7 +87,7 @@ def all_cells(node):
             yield from all_cells(v)
 
 
-def semantics(doc):
+def semantics(doc, ignore_colors=False):
     sem = {'@layout': cells(doc.get('keyboardLayout')), '@keyboardStyle': resolve(doc, 'keyboardStyle')}
     for name in all_cells(doc.get('keyboardLayout')):
         sem[name] = resolve(doc, name)
@@ -94,6 +101,15 @@ def semantics(doc):
             sem['@' + k] = resolve(doc, doc[k])
     if 'toolbarLayout' in doc:
         sem['@toolbar'] = [resolve(doc, c) for c in all_cells(doc['toolbarLayout'])]
+    # Assertion mode retains historical color paths in expect.json.
+    if ignore_colors:
+        def strip_colors(value):
+            if isinstance(value, dict):
+                return {k: strip_colors(v) for k, v in value.items() if k not in COLOR_VISUAL}
+            if isinstance(value, list):
+                return [strip_colors(v) for v in value]
+            return value
+        return strip_colors(sem)
     return sem
 
 
@@ -136,7 +152,7 @@ def main():
         sys.exit(1 if bad else 0)
     for f in args.files.split(','):
         rel = os.path.join(args.theme, f + '.yaml')
-        a, b = semantics(load(os.path.join(args.old, rel))), semantics(load(os.path.join(args.new, rel)))
+        a, b = semantics(load(os.path.join(args.old, rel)), ignore_colors=True), semantics(load(os.path.join(args.new, rel)), ignore_colors=True)
         diffs = list(compare(a, b))
         bad += len(diffs)
         print(f'### {rel}: {len(diffs)} differences')

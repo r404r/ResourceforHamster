@@ -5,8 +5,17 @@ on:
   push:
     paths:
       - 'Skin_Keyboard/万象-元书/WanxiangSkin/**'
+      - 'Skin_Keyboard/万象-元书/color-rime/**'
       - 'tools/skin-check/**'
       - '.github/workflows/skin-check.yml'
+      - '.github/workflows/cskin_release.yml'
+  pull_request:
+    paths:
+      - 'Skin_Keyboard/万象-元书/WanxiangSkin/**'
+      - 'Skin_Keyboard/万象-元书/color-rime/**'
+      - 'tools/skin-check/**'
+      - '.github/workflows/skin-check.yml'
+      - '.github/workflows/cskin_release.yml'
   workflow_dispatch:
 
 jobs:
@@ -26,3 +35,9 @@ jobs:
 
       - name: Render WanxiangSkin and check overlay assertions
         run: tools/skin-check/check.sh "$RUNNER_TEMP/render"
+
+      - name: Check color-rime semantics and colors
+        run: python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"
+
+      - name: Check semantic comparison and assembly protections
+        run: python3 -m unittest discover -s tools/skin-check -p test_color_rime.py -v

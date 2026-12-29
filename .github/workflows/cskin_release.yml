@@ -27,6 +27,9 @@ jobs:
           pip install -r tools/skin-check/requirements.txt
           tools/skin-check/check.sh "$RUNNER_TEMP/render"
 
+      - name: Check color-rime semantics and colors
+        run: python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"
+
       - name: Extract tag name and message
         id: tag
         run: |
@@ -192,6 +195,40 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check and package color-rime directory
+        id: color_rime_dir
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="Skin_Keyboard/万象-元书/WanxiangSkin"
+          COLOR="Skin_Keyboard/万象-元书/color-rime"
+          PACKAGED_FILES=""
+          PACKAGED_NOTES=""
+          # The assembled skin depends on both the source tree and its palette.
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR"; then
+            echo "Unchanged since $PREV_TAG, skipping: color-rime"
+          else
+            ASSET="color-rime_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Asset name is not ASCII-safe: $ASSET"
+              exit 1
+            fi
+            python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-release/color-rime" \
+              --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
+            PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
+            PACKAGED_NOTES="- \`$ASSET\`：color-rime（月虹光谱配色）"
+          fi
+          {
+            echo "packaged_files<<EOF"
+            echo "$PACKAGED_FILES"
+            echo "EOF"
+            echo "packaged_notes<<EOF"
+            echo "$PACKAGED_NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Combine packaged files list
         id: all_files
         env:
@@ -199,10 +236,12 @@ jobs:
           NOTES_YUANSHU: ${{ steps.yuanshu_dirs.outputs.packaged_notes }}
           FILES_WANXIANGSKIN: ${{ steps.wanxiangskin_dir.outputs.packaged_files }}
           NOTES_WANXIANGSKIN: ${{ steps.wanxiangskin_dir.outputs.packaged_notes }}
+          FILES_COLOR_RIME: ${{ steps.color_rime_dir.outputs.packaged_files }}
+          NOTES_COLOR_RIME: ${{ steps.color_rime_dir.outputs.packaged_notes }}
         run: |
           # Remove empty lines
-          FILES=$(printf '%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" | sed '/^$/d')
-          NOTES=$(printf '%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" | sed '/^$/d')
+          FILES=$(printf '%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" | sed '/^$/d')
+          NOTES=$(printf '%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" | sed '/^$/d')
           {
             echo "notes<<EOF"
             echo "$NOTES"

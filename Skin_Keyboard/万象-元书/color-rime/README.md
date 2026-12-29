@@ -1,0 +1,29 @@
+# color-rime
+
+万象键盘的独立配色版本：沿用当前 `WanxiangSkin` 的布局、动作、手势、通知、资源和配置选项。字母键从左向右为青蓝、蓝、靛、紫、品红、玫红；Shift/123 用蓝侧，删除/回车用玫红侧，空格品红。深色底 `#18191D`，浅色底 `#EEF0F6`，键面白字。
+
+本目录只存配色层、色值、已知样式名清单与组装脚本，不能直接导入。组装时复制同级 `WanxiangSkin`，保留原覆盖层为 `wanxiang-overlay.libsonnet`，包装层先运行原覆盖再叠配色；`main.jsonnet` 字节不变，所有 import 都在包内。
+
+## 组装和验证
+
+在仓库根目录运行，Python 依赖见 `tools/skin-check/requirements.txt`：
+
+```sh
+python3 Skin_Keyboard/万象-元书/color-rime/assemble.py ../build/color-rime \
+  --version test --package ../color-rime_test.cskin
+python3 tools/skin-check/check_color_rime.py ../check-color
+```
+
+输出目录必须名为 `color-rime`，在仓库外且尚不存在；脚本不会覆盖已有目录或包。包内顶层目录及 `config.yaml` 的 name 均为 `color-rime`。导入包后可以与万象键盘并存。正式资产名为 `color-rime_<tag>.cskin`。
+
+`palette.json` 保存两主题 m0–m7 色表（正常渐变、按下渐变、底沿），`targets.json` 只记录当前默认产出的 8 类键盘在横竖屏下的按键与样式名；不是布局副本。当前覆盖拼音26、英文26、临时拼音、数字9、面板及 iPad 三类。改变布局选项或上游样式名后，须重新核对目标表并跑检查；未知键盘明确报错，不静默退回灰色。运行时只按清单合并已知样式，不递归重建整份结果。
+
+背景渐变和轻阴影依据[元书 v1 样式文档](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/styles/)（查询 2026-12-30）。不引入 v2 states/decorations、灯效、声音或对方资源。圆角、边距、动画和触摸区沿用原皮肤。真机导入、旧版本兼容、渐变/阴影效果和性能仍待验证（Unverified）。
+
+## 配色来源与许可
+
+配色参考 **imfuxiao** 的 [CobraKeyboardSkins「月虹」](https://github.com/imfuxiao/CobraKeyboardSkins/tree/75fc41e9315c34d88c59b1aa65512adfeb1a1e9e/%E6%9C%88%E8%99%B9)，固定版本 `75fc41e9315c34d88c59b1aa65512adfeb1a1e9e`，取自 `dark/pinyinPortrait.yaml` 与 `light/pinyinPortrait.yaml` 的 `gd_m0`–`gd_m7`、`gs_m0`–`gs_m7` 色值（查询 2026-12-30）。原作采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)；本目录新增配色层与其色表同样以 CC BY-SA 4.0 提供。
+
+改动：将色值适配为旧 schema 的单层键面渐变、底沿和轻阴影，映射到万象键盘现有按键，并为数字键、面板和栏区补充同色系配色。没有复制月虹的 YAML 结构、音频、图集或灯效。参考图仅用于确定外观方向。
+
+布局与功能来源为 [BlackCCCat/ResourceforHamster](https://github.com/BlackCCCat/ResourceforHamster) 的 WanxiangSkin 及 r404r 原覆盖层；保留原作者信息与包内 `WANXIANG-README.md`、`WANXIANG-LICENSE`。配色层许可不替换原代码许可。实现记录：RIME-20261230-001。

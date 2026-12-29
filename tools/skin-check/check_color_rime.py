@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Build color-rime and check every emitted keyboard against WanxiangSkin."""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+from semantic_keys import VISUAL, all_cells, compare, semantics
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+SOURCE = REPO / 'Skin_Keyboard/万象-元书/WanxiangSkin'
+COLOR = SOURCE.parent / 'color-rime'
+VISUAL_FIELDS = VISUAL | {
+    'colorLocation', 'colorStartPoint', 'colorEndPoint', 'colorGradientType',
+    'normalShadowColor', 'highlightShadowColor', 'shadowOpacity',
+}
+
+
+def load(path):
+    return yaml.safe_load(path.read_text())
+
+
+def nonvisual(value, path=()):
+    """Preserve all nonvisual data, including nodes outside semantic_keys coverage."""
+    if isinstance(value, dict):
+        return {k: nonvisual(v, path + (k,)) for k, v in value.items()
+                if not k.startswith('colorRime_')
+                and not (k in VISUAL_FIELDS and not (k == 'insets' and path and path[-1] in {'keyboardStyle', 'split'}))
+                and not k.endswith('Color')
+                and not (path == ('keyboardBackgroundStyle',) and k == 'buttonStyleType')}
+    if isinstance(value, list):
+        return [nonvisual(v, path + (str(i),)) for i, v in enumerate(value)]
+    return value
+
+
+def expected_face(palette, index):
+    p = palette['keys'][index]
+    return {
+        'normalColor': p['normal'], 'highlightColor': p['highlight'],
+        'normalLowerEdgeColor': p['edge'], 'highlightLowerEdgeColor': p['edge'],
+        'normalShadowColor': p['edge'], 'highlightShadowColor': p['edge'],
+        'shadowOpacity': 0.25, 'shadowRadius': 2, 'shadowOffset': {'x': 0, 'y': 2},
+        'colorLocation': [0, 1], 'colorStartPoint': {'x': 0.5, 'y': 0},
+        'colorEndPoint': {'x': 0.5, 'y': 1}, 'colorGradientType': 'axial',
+    }
+
+
+def check(baseline, rendered):
+    targets = json.loads((COLOR / 'targets.json').read_text())
+    palettes = json.loads((COLOR / 'palette.json').read_text())
+    before = {p.relative_to(baseline) for p in baseline.rglob('*.yaml')}
+    after = {p.relative_to(rendered) for p in rendered.rglob('*.yaml')}
+    assert before == after, 'rendered file set changed'
+    count = semantic_count = strict_count = 0
+    for rel in sorted(before):
+        old, new = load(baseline / rel), load(rendered / rel)
+        if rel.name == 'config.yaml':
+            assert new['name'] == 'color-rime', 'incorrect skin name'
+            assert old | {'name': 'color-rime'} == new, 'config changed beyond name'
+            continue
+        semantic_count += len(list(compare(semantics(old, ignore_colors=True), semantics(new, ignore_colors=True))))
+        strict_count += len(list(compare(nonvisual(old), nonvisual(new))))
+        t, p = targets[rel.stem], palettes[rel.parts[0]]
+        actual_keys = {k for k in all_cells(old['keyboardLayout']) if 'backgroundStyle' in old[k]}
+        assert actual_keys == set(t['keys']), f'{rel}: unmapped key or stale target'
+        visual_names = {k for k, v in old.items() if isinstance(v, dict) and
+                        (v.get('buttonStyleType') in {'geometry', 'text', 'systemImage'} or
+                         any(f.endswith('Color') for f in v) or k == 'keyboardBackgroundStyle')}
+        covered = set(t['foregrounds'] + t['backgrounds'] + t['canvas'] + t['ink']) | set(t['directColors'])
+        assert visual_names == covered, f'{rel}: untracked visual style: {visual_names ^ covered}'
+        for key, spec in t['keys'].items():
+            refs = new[key]['backgroundStyle']
+            refs = [refs] if isinstance(refs, str) else [c['styleName'] for c in refs]
+            expected_refs = ['colorRime_' + key + '_' + s for s in spec['backgrounds']]
+            assert refs == expected_refs, f'{rel}: wrong background for {key}'
+            for ref in refs:
+                for field, want in expected_face(p, spec['m']).items():
+                    assert new[ref][field] == want, f'{rel}: {ref}.{field}'
+                    count += 1
+        for style in t['backgrounds']:
+            index = 7 if style in {'systemButtonBackgroundStyle', 'enterButtonBlueBackgroundStyle'} else 4
+            for field, want in expected_face(p, index).items():
+                assert new[style][field] == want, f'{rel}: shared {style}.{field}'
+                count += 1
+        for style in t['canvas']:
+            assert new[style]['normalColor'] == p['canvas'], f'{rel}: canvas {style}'
+            assert 'normalImage' not in new[style], f'{rel}: canvas image masks color'
+            count += 2
+        for style in t['foregrounds'] + t['ink']:
+            want = '#FFFFFF' if style in t['foregrounds'] else p['ink']
+            for field in ['normalColor', 'highlightColor']:
+                assert new[style][field] == want, f'{rel}: {style}.{field}'
+                count += 1
+        for style, fields in t['directColors'].items():
+            for field in fields:
+                want = (p['keys'][4]['normal'][0] if field in {'preferredBackgroundColor', 'highlightBackgroundColor'}
+                        else p['canvas'] if field in {'backgroundColor', 'normalColor', 'highlightColor'} else p['ink'])
+                assert new[style][field] == want, f'{rel}: {style}.{field}'
+                count += 1
+        if 'shiftButtonPreeditNotification' in old:
+            ref = new['shiftButtonPreeditNotification']['backgroundStyle']
+            assert new[ref]['normalColor'] == p['keys'][2]['normal'], f'{rel}: input-state Shift'
+            count += 1
+        for name, node in new.items():
+            if isinstance(node, dict) and node.get('notificationType') == 'returnKeyType' and 'backgroundStyle' in node:
+                assert new[node['backgroundStyle']]['normalColor'] == p['keys'][7]['normal'], f'{rel}: return state'
+                count += 1
+    print(f'keyboard configurations checked: {len(before) - 1}')
+    print(f'semantic differences: {semantic_count}')
+    print(f'nonvisual differences: {strict_count}')
+    print(f'color assertions: {count}; failed: 0')
+    assert semantic_count == 0 and strict_count == 0, 'behavior changed'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path, help='a new directory outside the repository')
+    parser.add_argument('--baseline', type=Path, help='reuse an existing check.sh render')
+    args = parser.parse_args()
+    out = args.output.resolve()
+    if out == REPO or REPO in out.parents:
+        parser.error('output must be outside the repository')
+    out.mkdir(parents=True, exist_ok=False)
+    assembled, rendered = out / 'color-rime', out / 'render'
+    subprocess.run([sys.executable, str(COLOR / 'assemble.py'), str(assembled)], check=True)
+    baseline = args.baseline.resolve() if args.baseline else out / 'baseline'
+    if not args.baseline:
+        subprocess.run([sys.executable, str(HERE / 'render.py'), str(SOURCE / 'jsonnet'), str(baseline)], check=True)
+    subprocess.run([sys.executable, str(HERE / 'render.py'), str(assembled / 'jsonnet'), str(rendered)], check=True)
+    assert (assembled / 'jsonnet/main.jsonnet').read_bytes() == (SOURCE / 'jsonnet/main.jsonnet').read_bytes()
+    assert (assembled / 'jsonnet/wanxiang-overlay.libsonnet').read_bytes() == (SOURCE / 'jsonnet/overlay.libsonnet').read_bytes()
+    tracked_config = load(assembled / 'config.yaml')
+    assert tracked_config == load(rendered / 'config.yaml'), 'packaged config differs from runtime config'
+    for path in SOURCE.rglob('*'):
+        if path.is_file() and path.parts[-2] == 'resources':
+            assert path.read_bytes() == (assembled / path.relative_to(SOURCE)).read_bytes(), 'resource changed'
+    check(baseline, rendered)
+
+
+if __name__ == '__main__':
+    main()
