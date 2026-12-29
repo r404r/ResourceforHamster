@@ -22,6 +22,9 @@ local recolor(p, c) = { normalColor: c, highlightColor: c };
 local applyColors(prefix, theme, orientation, base) =
   local p = palettes[theme];
   local t = targets[prefix + '_' + orientation];
+  local keys = std.objectFields(t.keys);
+  local notifications(key) = if std.objectHas(base[key], 'notification') then base[key].notification else [];
+  local notificationName(key, n) = if std.member(t.sharedNotifications, n) then bgName(key, n) else n;
   local refs(key, old) =
     if std.isString(old) then bgName(key, old)
     else [c { styleName: bgName(key, c.styleName) } for c in old];
@@ -39,13 +42,18 @@ local applyColors(prefix, theme, orientation, base) =
       else if std.member(['backgroundColor', 'normalColor', 'highlightColor'], field) then p.canvas
       else p.ink
     for field in t.directColors[n] } for n in std.objectFields(t.directColors) }
-  + { [key]: base[key] { backgroundStyle: refs(key, base[key].backgroundStyle) } for key in std.objectFields(t.keys) }
+  + { [key]: base[key] { backgroundStyle: refs(key, base[key].backgroundStyle) }
+      + (if std.length([n for n in t.keys[key].notifications if std.member(t.sharedNotifications, n)]) > 0 then {
+          notification: [if std.member(t.keys[key].notifications, n) then notificationName(key, n) else n for n in notifications(key)],
+        } else {})
+      for key in keys }
   + { [bgName(key, style)]: base[style] + face(p, t.keys[key].m)
-      for key in std.objectFields(t.keys) for style in t.keys[key].backgrounds }
-  // Notifications may restore a background after the initial render.
-  + (if std.objectHas(t.keys, 'shiftButton') && std.member(t.foregrounds, 'shiftButtonPreeditForegroundStyle') then {
-      shiftButtonPreeditNotification+: { backgroundStyle: bgName('shiftButton', 'systemButtonBackgroundStyle') },
-    } else {});
+      for key in keys for style in t.keys[key].allBackgrounds }
+  // Clone shared notifications; keep names for notifications with a single owner.
+  + { [notificationName(key, n)]:
+        local node = base[n];
+        node { backgroundStyle: refs(key, node.backgroundStyle) }
+      for key in keys for n in t.keys[key].notifications };
 {
   config: original.config { name: 'color-rime' },
   apply(prefix, theme, orientation, base)::

@@ -2,12 +2,15 @@
 """Regression tests for color-only comparisons and assembly output protection."""
 import copy
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from check_color_rime import COLOR, SOURCE, nonvisual
+import _jsonnet
+
+from check_color_rime import COLOR, SOURCE, check_notification_colors, nonvisual, notification_owners
 from semantic_keys import compare, semantics
 
 spec = importlib.util.spec_from_file_location('assemble', COLOR / 'assemble.py')
@@ -55,6 +58,91 @@ class SemanticTests(unittest.TestCase):
         changed = copy.deepcopy(self.doc)
         changed['unusedNotification'] = {'action': 'backspace'}
         self.assertTrue(list(compare(nonvisual(self.doc), nonvisual(changed))))
+
+
+class NotificationTests(unittest.TestCase):
+    def setUp(self):
+        self.palettes = json.loads((COLOR / 'palette.json').read_text())
+        self.targets = {
+            'keys': {key: {'m': index, 'backgrounds': ['sharedBackground']}
+                     for key, index in [('leftButton', 2), ('rightButton', 7)]},
+            'backgrounds': [], 'foregrounds': [], 'canvas': [], 'ink': [], 'directColors': {},
+        }
+        self.doc = {
+            key: {'backgroundStyle': 'sharedBackground', 'action': {'character': key},
+                  'notification': ['sharedPreedit', 'sharedKeyboardAction', 'plainNotification']}
+            for key in self.targets['keys']
+        } | {
+            'sharedBackground': {'buttonStyleType': 'geometry', 'cornerRadius': 8,
+                                 'normalColor': self.palettes['dark']['keys'][4]['normal']},
+            'sharedPreedit': {'notificationType': 'preeditChanged', 'backgroundStyle': 'sharedBackground',
+                              'action': {'character': 'x'}},
+            'sharedKeyboardAction': {'notificationType': 'keyboardAction', 'backgroundStyle': [
+                {'conditionKey': '$test', 'conditionValue': 'true', 'styleName': 'sharedBackground'}]},
+            'plainNotification': {'notificationType': 'preeditChanged', 'swipeUpAction': {'character': 'y'}},
+        }
+        self.doc['leftButton']['notification'].insert(1, 'uniqueKeyboardAction')
+        self.doc['uniqueKeyboardAction'] = {'notificationType': 'keyboardAction',
+                                            'backgroundStyle': 'sharedBackground', 'action': 'enter'}
+        self.targets['keys']['leftButton'].update(
+            notifications=['sharedPreedit', 'uniqueKeyboardAction', 'sharedKeyboardAction'], allBackgrounds=['sharedBackground'])
+        self.targets['keys']['rightButton'].update(
+            notifications=['sharedPreedit', 'sharedKeyboardAction'], allBackgrounds=['sharedBackground'])
+        self.targets['sharedNotifications'] = ['sharedPreedit', 'sharedKeyboardAction']
+        files = {
+            'overlay.libsonnet': (COLOR / 'overlay.libsonnet').read_text(),
+            'wanxiang-overlay.libsonnet': '{config: {}, apply(prefix, theme, orientation, base):: base}',
+            'color-palette.json': json.dumps(self.palettes),
+            'color-targets.json': json.dumps({'fixture_portrait': self.targets}),
+        }
+
+        def imports(directory, relative):
+            name = Path(relative).name
+            return name, files[name].encode()
+
+        self.rendered = json.loads(_jsonnet.evaluate_snippet(
+            'notification-test', "local o = import 'overlay.libsonnet'; "
+            "o.apply('fixture', 'dark', 'portrait', " + json.dumps(self.doc) + ')',
+            import_callback=imports))
+
+    def check_key(self, rendered, key='leftButton'):
+        return check_notification_colors(self.doc, rendered, key, self.targets['keys'][key], self.palettes['dark'],
+                                         notification_owners(self.doc, self.targets['keys']))
+
+    def test_shared_notifications_keep_each_key_palette(self):
+        for key in self.targets['keys']:
+            with self.subTest(key=key):
+                count, branches = self.check_key(self.rendered, key)
+                self.assertGreater(count, 0)
+                self.assertEqual(branches, 3 if key == 'leftButton' else 2)
+                self.assertEqual(self.rendered[key]['notification'][-1], 'plainNotification')
+        self.assertNotEqual(self.rendered['leftButton']['notification'][0], self.rendered['rightButton']['notification'][0])
+
+    def test_single_owner_notification_keeps_name_and_behavior(self):
+        self.assertEqual(self.rendered['leftButton']['notification'][1], 'uniqueKeyboardAction')
+        self.assertEqual(self.rendered['uniqueKeyboardAction']['action'], 'enter')
+        self.assertEqual(self.rendered['uniqueKeyboardAction']['backgroundStyle'], 'colorRime_leftButton_sharedBackground')
+
+    def test_restoring_shared_notification_background_fails(self):
+        clone = self.rendered['leftButton']['notification'][0]
+        changed = copy.deepcopy(self.rendered)
+        changed[clone]['backgroundStyle'] = 'sharedBackground'
+        with self.assertRaisesRegex(AssertionError, 'restored a shared background'):
+            self.check_key(changed)
+        changed = copy.deepcopy(self.rendered)
+        reference = changed[clone]['backgroundStyle']
+        changed[reference]['normalColor'] = self.doc['sharedBackground']['normalColor']
+        with self.assertRaisesRegex(AssertionError, 'normalColor differs'):
+            self.check_key(changed)
+
+    def test_cloned_notification_must_keep_action_and_conditions(self):
+        clone = self.rendered['leftButton']['notification'][0]
+        for field, value in [('action', {'character': 'wrong'}), ('notificationType', 'keyboardAction')]:
+            with self.subTest(field=field):
+                changed = copy.deepcopy(self.rendered)
+                changed[clone][field] = value
+                with self.assertRaisesRegex(AssertionError, 'behavior changed'):
+                    self.check_key(changed)
 
 
 class AssemblyTests(unittest.TestCase):

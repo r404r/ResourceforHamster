@@ -6,6 +6,10 @@
 并检查每个键面、按下态、底沿、阴影、文字、候选栏和状态通知的配色。它也校验包内 config 与运行时 config 一致、
 原 main.jsonnet / 覆盖层与资源字节不变。样式清单有新增或遗漏时检查失败，避免上游变化后静默漏色。
 
+每个目标键的所有通知背景分支都须与该键色表一致；共享通知按键克隆，另核对克隆保留原动作与触发条件。
+回归测试包含恢复共用背景的负例。发布检查只在 color-rime 有变化时运行，失败则跳过该包并继续发布其它资产；
+push/PR 检查仍整体报失败。
+
 ```sh
 tools/skin-check/check.sh ../baseline
 python3 tools/skin-check/check_color_rime.py ../color-check --baseline ../baseline

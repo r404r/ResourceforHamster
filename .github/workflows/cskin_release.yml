@@ -27,9 +27,6 @@ jobs:
           pip install -r tools/skin-check/requirements.txt
           tools/skin-check/check.sh "$RUNNER_TEMP/render"
 
-      - name: Check color-rime semantics and colors
-        run: python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"
-
       - name: Extract tag name and message
         id: tag
         run: |
@@ -206,6 +203,7 @@ jobs:
           COLOR="Skin_Keyboard/万象-元书/color-rime"
           PACKAGED_FILES=""
           PACKAGED_NOTES=""
+          CHECK_STATUS="skipped"
           # The assembled skin depends on both the source tree and its palette.
           if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR"; then
             echo "Unchanged since $PREV_TAG, skipping: color-rime"
@@ -215,12 +213,19 @@ jobs:
               echo "::error::Asset name is not ASCII-safe: $ASSET"
               exit 1
             fi
-            python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-release/color-rime" \
-              --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
-            PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
-            PACKAGED_NOTES="- \`$ASSET\`：color-rime（月虹光谱配色）"
+            if python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"; then
+              CHECK_STATUS="passed"
+              python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-release/color-rime" \
+                --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
+              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
+              PACKAGED_NOTES="- \`$ASSET\`：color-rime（月虹光谱配色）"
+            else
+              CHECK_STATUS="failed"
+              echo "::warning::color-rime checks failed; skipping this skin and retaining other release assets"
+            fi
           fi
           {
+            echo "check_status=$CHECK_STATUS"
             echo "packaged_files<<EOF"
             echo "$PACKAGED_FILES"
             echo "EOF"

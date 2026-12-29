@@ -49,13 +49,54 @@ def expected_face(palette, index):
     }
 
 
+def background_styles(reference):
+    return [reference] if isinstance(reference, str) else [c['styleName'] for c in reference]
+
+
+def notification_owners(doc, keys):
+    owners = {}
+    for key in keys:
+        for name in set(doc[key].get('notification', [])):
+            if 'backgroundStyle' in doc[name]:
+                owners.setdefault(name, []).append(key)
+    return owners
+
+
+def check_notification_colors(old, new, key, spec, palette, owners):
+    """Check every background branch without changing notification behavior."""
+    originals = old[key].get('notification', [])
+    expected = ['colorRime_' + key + '_' + n if len(owners.get(n, [])) > 1 else n for n in originals]
+    assert new[key].get('notification', []) == expected, f'{key}: notification references changed'
+    count = edges = 0
+    face = expected_face(palette, spec['m'])
+    for original, clone in zip(originals, expected):
+        if 'backgroundStyle' not in old[original]:
+            continue
+        node = new[clone]
+        assert nonvisual(old[original]) == nonvisual(node), f'{key}: {original} behavior changed'
+        reference = old[original]['backgroundStyle']
+        replacement = ('colorRime_' + key + '_' + reference if isinstance(reference, str) else
+                       [c | {'styleName': 'colorRime_' + key + '_' + c['styleName']} for c in reference])
+        assert node['backgroundStyle'] == replacement, f'{key}: {original} restored a shared background'
+        for style in background_styles(reference):
+            name = 'colorRime_' + key + '_' + style
+            assert {k: v for k, v in new[name].items() if k not in face} == {
+                k: v for k, v in old[style].items() if k not in face
+            }, f'{key}: notification background geometry changed: {name}'
+            for field, want in face.items():
+                assert new[name][field] == want, f'{key}: {original}.{field} differs from m{spec["m"]}'
+                count += 1
+            edges += 1
+    return count, edges
+
+
 def check(baseline, rendered):
     targets = json.loads((COLOR / 'targets.json').read_text())
     palettes = json.loads((COLOR / 'palette.json').read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob('*.yaml')}
     after = {p.relative_to(rendered) for p in rendered.rglob('*.yaml')}
     assert before == after, 'rendered file set changed'
-    count = semantic_count = strict_count = 0
+    count = semantic_count = strict_count = notification_count = 0
     for rel in sorted(before):
         old, new = load(baseline / rel), load(rendered / rel)
         if rel.name == 'config.yaml':
@@ -63,8 +104,10 @@ def check(baseline, rendered):
             assert old | {'name': 'color-rime'} == new, 'config changed beyond name'
             continue
         semantic_count += len(list(compare(semantics(old, ignore_colors=True), semantics(new, ignore_colors=True))))
-        strict_count += len(list(compare(nonvisual(old), nonvisual(new))))
+        normalized = new.copy()
         t, p = targets[rel.stem], palettes[rel.parts[0]]
+        owners = notification_owners(old, t['keys'])
+        assert set(t['sharedNotifications']) == {n for n, keys in owners.items() if len(keys) > 1}, f'{rel}: stale notification owners'
         actual_keys = {k for k in all_cells(old['keyboardLayout']) if 'backgroundStyle' in old[k]}
         assert actual_keys == set(t['keys']), f'{rel}: unmapped key or stale target'
         visual_names = {k for k, v in old.items() if isinstance(v, dict) and
@@ -73,6 +116,19 @@ def check(baseline, rendered):
         covered = set(t['foregrounds'] + t['backgrounds'] + t['canvas'] + t['ink']) | set(t['directColors'])
         assert visual_names == covered, f'{rel}: untracked visual style: {visual_names ^ covered}'
         for key, spec in t['keys'].items():
+            actual_notifications = list(dict.fromkeys(n for n in old[key].get('notification', [])
+                                                       if 'backgroundStyle' in old[n]))
+            assert spec['notifications'] == actual_notifications, f'{rel}: stale notifications for {key}'
+            actual_backgrounds = list(dict.fromkeys(spec['backgrounds'] + [
+                style for name in actual_notifications for style in background_styles(old[name]['backgroundStyle'])
+            ]))
+            assert spec['allBackgrounds'] == actual_backgrounds, f'{rel}: stale notification backgrounds for {key}'
+            checked, edges = check_notification_colors(old, new, key, spec, p, owners)
+            count += checked
+            notification_count += edges
+            # Clone names are visual plumbing; their contents are checked above.
+            if 'notification' in old[key]:
+                normalized[key] = new[key] | {'notification': old[key]['notification']}
             refs = new[key]['backgroundStyle']
             refs = [refs] if isinstance(refs, str) else [c['styleName'] for c in refs]
             expected_refs = ['colorRime_' + key + '_' + s for s in spec['backgrounds']]
@@ -105,17 +161,11 @@ def check(baseline, rendered):
                         else p['canvas'] if field in {'backgroundColor', 'normalColor', 'highlightColor'} else p['ink'])
                 assert new[style][field] == want, f'{rel}: {style}.{field}'
                 count += 1
-        if 'shiftButtonPreeditNotification' in old:
-            ref = new['shiftButtonPreeditNotification']['backgroundStyle']
-            assert new[ref]['normalColor'] == p['keys'][2]['normal'], f'{rel}: input-state Shift'
-            count += 1
-        for name, node in new.items():
-            if isinstance(node, dict) and node.get('notificationType') == 'returnKeyType' and 'backgroundStyle' in node:
-                assert new[node['backgroundStyle']]['normalColor'] == p['keys'][7]['normal'], f'{rel}: return state'
-                count += 1
+        strict_count += len(list(compare(nonvisual(old), nonvisual(normalized))))
     print(f'keyboard configurations checked: {len(before) - 1}')
     print(f'semantic differences: {semantic_count}')
     print(f'nonvisual differences: {strict_count}')
+    print(f'notification background branches checked: {notification_count}')
     print(f'color assertions: {count}; failed: 0')
     assert semantic_count == 0 and strict_count == 0, 'behavior changed'
 
