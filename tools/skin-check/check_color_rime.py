@@ -77,8 +77,12 @@ def check(baseline, rendered):
             refs = [refs] if isinstance(refs, str) else [c['styleName'] for c in refs]
             expected_refs = ['colorRime_' + key + '_' + s for s in spec['backgrounds']]
             assert refs == expected_refs, f'{rel}: wrong background for {key}'
-            for ref in refs:
-                for field, want in expected_face(p, spec['m']).items():
+            face = expected_face(p, spec['m'])
+            for ref, original in zip(refs, spec['backgrounds']):
+                assert {k: v for k, v in new[ref].items() if k not in face} == {
+                    k: v for k, v in old[original].items() if k not in face
+                }, f'{rel}: original background geometry changed: {ref}'
+                for field, want in face.items():
                     assert new[ref][field] == want, f'{rel}: {ref}.{field}'
                     count += 1
         for style in t['backgrounds']:
@@ -136,7 +140,7 @@ def main():
     tracked_config = load(assembled / 'config.yaml')
     assert tracked_config == load(rendered / 'config.yaml'), 'packaged config differs from runtime config'
     for path in SOURCE.rglob('*'):
-        if path.is_file() and path.parts[-2] == 'resources':
+        if path.is_file() and 'resources' in path.relative_to(SOURCE).parts:
             assert path.read_bytes() == (assembled / path.relative_to(SOURCE)).read_bytes(), 'resource changed'
     check(baseline, rendered)
 
