@@ -2,8 +2,12 @@
 local original = import './wanxiang-overlay.libsonnet';
 local palettes = import './color-palette.json';
 local targets = import './color-targets.json';
+local variant = import './color-variant.json';
 local bgName(key, style) = 'colorRime_' + key + '_' + style;
-local face(p, i) = {
+local face(p, i) = if variant == 'p1' then {
+  normalColor: p.keys[i].normal[0],
+  highlightColor: p.keys[i].highlight[0],
+} else {
   normalColor: p.keys[i].normal,
   highlightColor: p.keys[i].highlight,
   colorLocation: [0, 1],
@@ -57,5 +61,7 @@ local applyColors(prefix, theme, orientation, base) =
 {
   config: original.config { name: 'color-rime' },
   apply(prefix, theme, orientation, base)::
-    applyColors(prefix, theme, orientation, original.apply(prefix, theme, orientation, base)),
+    local originalBase = original.apply(prefix, theme, orientation, base);
+    if variant == 'p0' then originalBase
+    else applyColors(prefix, theme, orientation, originalBase),
 }

@@ -36,8 +36,15 @@ jobs:
       - name: Render WanxiangSkin and check overlay assertions
         run: tools/skin-check/check.sh "$RUNNER_TEMP/render"
 
-      - name: Check color-rime semantics and colors
+      - name: Check color-rime semantics, colors and actual package
         run: python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"
 
       - name: Check semantic comparison and assembly protections
         run: python3 -m unittest discover -s tools/skin-check -p test_color_rime.py -v
+
+      - name: Check rename-only and solid-color diagnostic packages
+        run: |
+          for variant in p0 p1; do
+            python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-$variant" \
+              --baseline "$RUNNER_TEMP/render" --variant "$variant"
+          done

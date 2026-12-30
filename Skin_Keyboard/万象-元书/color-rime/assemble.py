@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """Assemble a self-contained color-rime skin from the current WanxiangSkin."""
 import argparse
+import io
+import json
+import re
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import _jsonnet
 import yaml
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 SOURCE = HERE.parent / 'WanxiangSkin'
 
 
-def assemble(output, version=None):
+def assemble(output, version=None, variant='p2'):
     output = output.resolve()
     if output.name != 'color-rime':
         raise ValueError('output directory must be named color-rime')
@@ -20,7 +25,9 @@ def assemble(output, version=None):
         raise ValueError('assemble outside the repository')
     if output.exists():
         raise FileExistsError('output already exists; choose a new directory')
-    reserved = ['wanxiang-overlay.libsonnet', 'color-palette.json', 'color-targets.json']
+    if variant not in {'p0', 'p1', 'p2'}:
+        raise ValueError('unknown diagnostic variant')
+    reserved = ['wanxiang-overlay.libsonnet', 'color-palette.json', 'color-targets.json', 'color-variant.json']
     if any((SOURCE / 'jsonnet' / name).exists() for name in reserved):
         raise ValueError('reserved wrapper filename now exists upstream')
     if any(path.is_symlink() for path in SOURCE.rglob('*')):
@@ -33,6 +40,7 @@ def assemble(output, version=None):
                            ('palette.json', 'color-palette.json'),
                            ('targets.json', 'color-targets.json')]:
         shutil.copy2(HERE / source, jdir / target)
+    (jdir / 'color-variant.json').write_text(json.dumps(variant) + '\n')
     cfg = yaml.safe_load((output / 'config.yaml').read_text())
     cfg['name'] = 'color-rime'
     (output / 'config.yaml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
@@ -44,24 +52,155 @@ def assemble(output, version=None):
     return output
 
 
+def preview(output):
+    """Draw a schematic from the actual generated portrait key widths and colors."""
+    entry = output / 'jsonnet/main.jsonnet'
+    content = _jsonnet.evaluate_snippet(
+        str(entry.parent / 'preview.jsonnet'),
+        '(import "main.jsonnet")["dark/pinyin_26_portrait.yaml"]',
+        jpathdir=[str(entry.parent)])
+    doc = yaml.safe_load(json.loads(content))
+    variant = json.loads((entry.parent / 'color-variant.json').read_text())
+    canvas = doc['keyboardBackgroundStyle']['normalColor']
+
+    def rgba(value):
+        return ImageColor.getcolor('#' + value.lstrip('#'), 'RGBA')
+
+    image = Image.new('RGBA', (1000, 650), rgba(canvas))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=26)
+    draw.text((20, 15), f'color-rime {variant} / generated preview', font=font, fill='white')
+    draw.text((20, 52), 'Schematic: main labels and key faces; not a device screenshot', fill='white')
+    rows = []
+
+    def visit(node):
+        if isinstance(node, list):
+            for child in node:
+                visit(child)
+        elif isinstance(node, dict):
+            if 'HStack' in node:
+                children = node['HStack'].get('subviews', [])
+                if any('Cell' in child for child in children):
+                    rows.append(children)
+                else:
+                    visit(children)
+
+    visit(doc['keyboardLayout'])
+    labels = {'shift': 'Shift', 'backspace': 'Del', 'space': 'Space', 'enter': 'Enter',
+              'cn2en': 'EN', 'spaceRight': ',', 'left': '<', 'right': '>',
+              'head': 'Home', 'tail': 'End', 'select': 'Sel', 'copy': 'Copy',
+              'paste': 'Paste', 'cut': 'Cut'}
+    height = 510 / len(rows)
+    for row_index, row in enumerate(rows):
+        cells = [(child['Cell'], doc[child['Cell']]) for child in row if 'Cell' in child]
+        widths = [node.get('size', {}).get('width', {}).get('percentage', 0) for _, node in cells]
+        total = sum(widths) or 1
+        x = 10
+        for (name, node), width in zip(cells, widths):
+            w = 980 * width / total
+            if w <= 0:
+                continue
+            y = 95 + row_index * height
+            refs = node.get('backgroundStyle')
+            if isinstance(refs, list):
+                refs = refs[0]['styleName']
+            style = doc.get(refs, {})
+            colors = style.get('normalColor', '00000000')
+            colors = colors if isinstance(colors, list) else [colors, colors]
+            top, bottom = rgba(colors[0]), rgba(colors[-1])
+            tile = Image.new('RGBA', (max(1, round(w - 6)), max(1, round(height - 8))))
+            painter = ImageDraw.Draw(tile)
+            for line in range(tile.height):
+                ratio = line / max(1, tile.height - 1)
+                color = tuple(round(a + (b - a) * ratio) for a, b in zip(top, bottom))
+                painter.line((0, line, tile.width, line), fill=color)
+            image.alpha_composite(tile, (round(x + 3), round(y)))
+            label = name.removesuffix('Button')
+            draw.text((x + w / 2, y + height / 2), labels.get(label, label.upper()),
+                      anchor='mm', font=font, fill='white')
+            x += w
+    image.convert('RGB').save(output / 'demo.png')
+
+
+def validate_package(archive):
+    """Check the actual ZIP, including files required by the v1 skin format."""
+    with ZipFile(archive) as bundle:
+        names = bundle.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError('duplicate archive member')
+        files = {}
+        for name in names:
+            parts = PurePosixPath(name).parts
+            if not parts or parts[0] != 'color-rime' or '..' in parts or '\\' in name:
+                raise ValueError('invalid package namespace')
+            if not name.endswith('/'):
+                files['/'.join(parts[1:])] = bundle.read(name)
+        required = {p.relative_to(SOURCE).as_posix() for p in SOURCE.rglob('*')
+                    if p.is_file() and not any(part == '__MACOSX' or part == '.DS_Store' or part.startswith('._')
+                                              for part in p.relative_to(SOURCE).parts)}
+        required |= {'demo.png', 'jsonnet/wanxiang-overlay.libsonnet', 'jsonnet/color-palette.json',
+                     'jsonnet/color-targets.json', 'jsonnet/color-variant.json',
+                     'WANXIANG-README.md', 'WANXIANG-LICENSE'}
+        if missing := required - files.keys():
+            raise ValueError('missing required files: ' + ', '.join(sorted(missing)))
+        if extra := files.keys() - required:
+            raise ValueError('unexpected package files: ' + ', '.join(sorted(extra)))
+        with Image.open(io.BytesIO(files['demo.png'])) as demo:
+            if demo.format != 'PNG' or min(demo.size) <= 0:
+                raise ValueError('invalid demo.png')
+            demo.verify()
+        config = yaml.safe_load(files['config.yaml'])
+        original = yaml.safe_load((SOURCE / 'config.yaml').read_text())
+        if config != original | {'name': 'color-rime'}:
+            raise ValueError('config changed beyond name')
+        for name in required - {'demo.png', 'config.yaml', 'version.txt', 'README.md', 'jsonnet/overlay.libsonnet'}:
+            source = SOURCE / name
+            if source.is_file() and source.read_bytes() != files[name]:
+                raise ValueError('source or resource changed: ' + name)
+        if files['jsonnet/wanxiang-overlay.libsonnet'] != (SOURCE / 'jsonnet/overlay.libsonnet').read_bytes():
+            raise ValueError('original overlay changed')
+        for name, content in files.items():
+            if name.endswith(('.jsonnet', '.libsonnet')):
+                for relative in re.findall(r'\bimport(?:str|bin)?\s+[\'"]([^\'"]+)[\'"]', content.decode()):
+                    target = PurePosixPath(name).parent / relative
+                    parts = []
+                    for part in target.parts:
+                        if part == '..':
+                            if not parts:
+                                raise ValueError('import escapes package')
+                            parts.pop()
+                        else:
+                            parts.append(part)
+                    if '/'.join(parts) not in files:
+                        raise ValueError('missing import: ' + relative)
+        if bundle.testzip() is not None:
+            raise ValueError('archive CRC failed')
+    return len(files)
+
+
 def package(output, archive):
     archive = archive.resolve()
     if archive == REPO or REPO in archive.parents or output in archive.parents:
         raise ValueError('package outside the repository and assembled tree')
     archive.parent.mkdir(parents=True, exist_ok=True)
+    if archive.exists():
+        raise FileExistsError('package already exists')
+    preview(output)
     with ZipFile(archive, 'x', compression=ZIP_DEFLATED) as bundle:
         for path in sorted(output.rglob('*')):
             if path.is_file():
                 bundle.write(path, path.relative_to(output.parent))
+    print(f'package files checked: {validate_package(archive)}; CRC, preview, imports and source files passed')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--version')
+    parser.add_argument('--variant', choices=['p0', 'p1', 'p2'], default='p2')
     parser.add_argument('--package', type=Path, metavar='FILE.cskin')
     args = parser.parse_args()
-    output = assemble(args.output, args.version)
+    output = assemble(args.output, args.version, args.variant)
     print('assembled color-rime')
     if args.package:
         package(output, args.package)

@@ -94,16 +94,36 @@ class NotificationTests(unittest.TestCase):
             'wanxiang-overlay.libsonnet': '{config: {}, apply(prefix, theme, orientation, base):: base}',
             'color-palette.json': json.dumps(self.palettes),
             'color-targets.json': json.dumps({'fixture_portrait': self.targets}),
+            'color-variant.json': json.dumps('p2'),
         }
+
+        self.files = files
+        self.rendered = self.render_variant('p2')
+
+    def render_variant(self, variant):
+        files = self.files | {'color-variant.json': json.dumps(variant)}
 
         def imports(directory, relative):
             name = Path(relative).name
             return name, files[name].encode()
 
-        self.rendered = json.loads(_jsonnet.evaluate_snippet(
+        return json.loads(_jsonnet.evaluate_snippet(
             'notification-test', "local o = import 'overlay.libsonnet'; "
             "o.apply('fixture', 'dark', 'portrait', " + json.dumps(self.doc) + ')',
             import_callback=imports))
+
+    def test_p0_only_passes_through_original_overlay(self):
+        self.assertEqual(self.render_variant('p0'), self.doc)
+
+    def test_p1_uses_scalars_and_preserves_original_geometry(self):
+        rendered = self.render_variant('p1')
+        for key, target in self.targets['keys'].items():
+            name = rendered[key]['backgroundStyle']
+            face = rendered[name]
+            self.assertEqual(face['normalColor'], self.palettes['dark']['keys'][target['m']]['normal'][0])
+            self.assertEqual(face['highlightColor'], self.palettes['dark']['keys'][target['m']]['highlight'][0])
+            self.assertEqual(set(face), set(self.doc['sharedBackground']) | {'highlightColor'})
+            self.assertEqual(face['cornerRadius'], 8)
 
     def check_key(self, rendered, key='leftButton'):
         return check_notification_colors(self.doc, rendered, key, self.targets['keys'][key], self.palettes['dark'],
@@ -163,17 +183,31 @@ class AssemblyTests(unittest.TestCase):
     def test_package_namespace_and_overwrite_protection(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'color-rime'
-            out.mkdir()
-            (out / 'config.yaml').write_text('name: color-rime\n')
+            assembly.assemble(out)
             archive = Path(tmp) / 'test.cskin'
             assembly.package(out, archive)
             with ZipFile(archive) as bundle:
-                self.assertEqual(bundle.namelist(), ['color-rime/config.yaml'])
+                self.assertIn('color-rime/demo.png', bundle.namelist())
+                self.assertTrue(all(n.startswith('color-rime/') for n in bundle.namelist()))
                 self.assertIsNone(bundle.testzip())
             original = archive.read_bytes()
             with self.assertRaises(FileExistsError):
                 assembly.package(out, archive)
             self.assertEqual(archive.read_bytes(), original)
+
+    def test_reject_missing_required_package_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = assembly.assemble(Path(tmp) / 'color-rime')
+            archive = Path(tmp) / 'good.cskin'
+            assembly.package(out, archive)
+            for missing in ['demo.png', 'jsonnet/wanxiang-overlay.libsonnet', 'dark/resources/hint.png']:
+                broken = Path(tmp) / (Path(missing).name + '.cskin')
+                with ZipFile(archive) as source, ZipFile(broken, 'w') as target:
+                    for name in source.namelist():
+                        if name != 'color-rime/' + missing:
+                            target.writestr(name, source.read(name))
+                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'missing required files'):
+                    assembly.validate_package(broken)
 
 
 if __name__ == '__main__':

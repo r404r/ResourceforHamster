@@ -37,8 +37,10 @@ def nonvisual(value, path=()):
     return value
 
 
-def expected_face(palette, index):
+def expected_face(palette, index, variant='p2'):
     p = palette['keys'][index]
+    if variant == 'p1':
+        return {'normalColor': p['normal'][0], 'highlightColor': p['highlight'][0]}
     return {
         'normalColor': p['normal'], 'highlightColor': p['highlight'],
         'normalLowerEdgeColor': p['edge'], 'highlightLowerEdgeColor': p['edge'],
@@ -62,13 +64,13 @@ def notification_owners(doc, keys):
     return owners
 
 
-def check_notification_colors(old, new, key, spec, palette, owners):
+def check_notification_colors(old, new, key, spec, palette, owners, variant='p2'):
     """Check every background branch without changing notification behavior."""
     originals = old[key].get('notification', [])
     expected = ['colorRime_' + key + '_' + n if len(owners.get(n, [])) > 1 else n for n in originals]
     assert new[key].get('notification', []) == expected, f'{key}: notification references changed'
     count = edges = 0
-    face = expected_face(palette, spec['m'])
+    face = expected_face(palette, spec['m'], variant)
     for original, clone in zip(originals, expected):
         if 'backgroundStyle' not in old[original]:
             continue
@@ -90,7 +92,7 @@ def check_notification_colors(old, new, key, spec, palette, owners):
     return count, edges
 
 
-def check(baseline, rendered):
+def check(baseline, rendered, variant='p2'):
     targets = json.loads((COLOR / 'targets.json').read_text())
     palettes = json.loads((COLOR / 'palette.json').read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob('*.yaml')}
@@ -102,6 +104,9 @@ def check(baseline, rendered):
         if rel.name == 'config.yaml':
             assert new['name'] == 'color-rime', 'incorrect skin name'
             assert old | {'name': 'color-rime'} == new, 'config changed beyond name'
+            continue
+        if variant == 'p0':
+            assert new == old, f'{rel}: rename-only control changed keyboard content'
             continue
         semantic_count += len(list(compare(semantics(old, ignore_colors=True), semantics(new, ignore_colors=True))))
         normalized = new.copy()
@@ -123,7 +128,7 @@ def check(baseline, rendered):
                 style for name in actual_notifications for style in background_styles(old[name]['backgroundStyle'])
             ]))
             assert spec['allBackgrounds'] == actual_backgrounds, f'{rel}: stale notification backgrounds for {key}'
-            checked, edges = check_notification_colors(old, new, key, spec, p, owners)
+            checked, edges = check_notification_colors(old, new, key, spec, p, owners, variant)
             count += checked
             notification_count += edges
             # Clone names are visual plumbing; their contents are checked above.
@@ -133,7 +138,7 @@ def check(baseline, rendered):
             refs = [refs] if isinstance(refs, str) else [c['styleName'] for c in refs]
             expected_refs = ['colorRime_' + key + '_' + s for s in spec['backgrounds']]
             assert refs == expected_refs, f'{rel}: wrong background for {key}'
-            face = expected_face(p, spec['m'])
+            face = expected_face(p, spec['m'], variant)
             for ref, original in zip(refs, spec['backgrounds']):
                 assert {k: v for k, v in new[ref].items() if k not in face} == {
                     k: v for k, v in old[original].items() if k not in face
@@ -143,7 +148,7 @@ def check(baseline, rendered):
                     count += 1
         for style in t['backgrounds']:
             index = 7 if style in {'systemButtonBackgroundStyle', 'enterButtonBlueBackgroundStyle'} else 4
-            for field, want in expected_face(p, index).items():
+            for field, want in expected_face(p, index, variant).items():
                 assert new[style][field] == want, f'{rel}: shared {style}.{field}'
                 count += 1
         for style in t['canvas']:
@@ -163,6 +168,7 @@ def check(baseline, rendered):
                 count += 1
         strict_count += len(list(compare(nonvisual(old), nonvisual(normalized))))
     print(f'keyboard configurations checked: {len(before) - 1}')
+    print(f'diagnostic variant checked: {variant}')
     print(f'semantic differences: {semantic_count}')
     print(f'nonvisual differences: {strict_count}')
     print(f'notification background branches checked: {notification_count}')
@@ -174,13 +180,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path, help='a new directory outside the repository')
     parser.add_argument('--baseline', type=Path, help='reuse an existing check.sh render')
+    parser.add_argument('--variant', choices=['p0', 'p1', 'p2'], default='p2')
     args = parser.parse_args()
     out = args.output.resolve()
     if out == REPO or REPO in out.parents:
         parser.error('output must be outside the repository')
     out.mkdir(parents=True, exist_ok=False)
     assembled, rendered = out / 'color-rime', out / 'render'
-    subprocess.run([sys.executable, str(COLOR / 'assemble.py'), str(assembled)], check=True)
+    subprocess.run([sys.executable, str(COLOR / 'assemble.py'), str(assembled), '--variant', args.variant], check=True)
     baseline = args.baseline.resolve() if args.baseline else out / 'baseline'
     if not args.baseline:
         subprocess.run([sys.executable, str(HERE / 'render.py'), str(SOURCE / 'jsonnet'), str(baseline)], check=True)
@@ -192,7 +199,10 @@ def main():
     for path in SOURCE.rglob('*'):
         if path.is_file() and 'resources' in path.relative_to(SOURCE).parts:
             assert path.read_bytes() == (assembled / path.relative_to(SOURCE)).read_bytes(), 'resource changed'
-    check(baseline, rendered)
+    check(baseline, rendered, args.variant)
+    subprocess.run([sys.executable, str(COLOR / 'assemble.py'), str(out / 'package' / 'color-rime'),
+                    '--variant', args.variant, '--version', 'check-' + args.variant,
+                    '--package', str(out / 'color-rime_check.cskin')], check=True)
 
 
 if __name__ == '__main__':
