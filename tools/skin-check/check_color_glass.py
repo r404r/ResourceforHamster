@@ -162,8 +162,17 @@ def main():
     baseline = args.baseline.resolve() if args.baseline else out / 'baseline'
     if not args.baseline:
         subprocess.run([sys.executable, str(HERE / 'render.py'), str(SOURCE / 'jsonnet'), str(baseline)], check=True)
+    existing_configs = list((REPO / 'Skin_Keyboard').rglob('config.yaml'))
+    directory_names = {p.parent.name for p in existing_configs} | {'color-rime', 'color-box'}
+    display_names = {load(p)['name'] for p in existing_configs} | {'color-rime', 'color-box'}
     for profile in assembly.caps.PROFILES:
         skin = assembly.assemble(out / profile / ('color-glass-' + profile), 'trial-1', profile)
+        display_name = load(skin / 'config.yaml')['name']
+        assert skin.name == display_name == 'color-glass-' + profile, 'official skin identity'
+        assert skin.name not in directory_names, 'directory collision'
+        assert display_name not in display_names, 'display name collision'
+        directory_names.add(skin.name)
+        display_names.add(display_name)
         rendered = out / profile / 'render'
         started = time.perf_counter()
         subprocess.run([sys.executable, str(HERE / 'render.py'), str(skin / 'jsonnet'), str(rendered)], check=True)

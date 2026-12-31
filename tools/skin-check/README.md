@@ -22,8 +22,15 @@ python3 tools/skin-check/check_color_glass.py ../glass-check
 python3 -m unittest discover -s tools/skin-check -p test_color_glass.py -v
 ```
 
-发布仅新增独立检查/组装和追加资产步骤，现有皮肤的四个组装步骤与汇总步骤保持原样。
-设备外观、iOS 26 顶圆角及旧 schema 的透明合成仍待真机确认。
+正式皮肤为 `color-glass-tinted` 和 `color-glass-neutral`，各有预编译与 `-src` 包，
+共四个资产。检查器核对两个目录名和显示名互异且不与已有皮肤重名。
+发布将四资产纳入共用汇总，保留构建日期和对比基准；无变更时跳过，检查或任一组装失败时
+整组不加入发布清单。现有皮肤的四个打包步骤保持原样。
+
+`test_color_glass_release.py` 从实际 workflow 提取 shell，隔离替换耗时的 Python 构建命令，
+检查四资产编排、跳过/失败和独有 glass 资产的汇总；真实包的生成与字节比较由检查器及本地 workflow 重放完成。
+
+成员已选择两个方案都保留；缺少分场景记录的设备外观、iOS 26 顶圆角及旧 schema 透明合成仍 Unverified。
 
 ## color-box 立体版本
 

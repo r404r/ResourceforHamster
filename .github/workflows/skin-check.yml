@@ -68,8 +68,9 @@ jobs:
 
       - name: Reject malformed prerendered packages
         run: python3 -m unittest discover -s tools/skin-check -p test_prerendered.py -v
+
       - name: Check color-glass profiles, alpha contrast and packages
         run: python3 tools/skin-check/check_color_glass.py "$RUNNER_TEMP/glass-check" --baseline "$RUNNER_TEMP/render"
 
       - name: Check color-glass negative cases
-        run: python3 -m unittest discover -s tools/skin-check -p test_color_glass.py -v
+        run: python3 -m unittest discover -s tools/skin-check -p 'test_color_glass*.py' -v
