@@ -215,6 +215,7 @@ jobs:
             fi
             if python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"; then
               CHECK_STATUS="passed"
+              # Uses the same zip -r directory structure as WanxiangSkin; validates the final archive.
               python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-release/color-rime" \
                 --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
               PACKAGED_FILES="$RUNNER_TEMP/$ASSET"

@@ -12,6 +12,7 @@ import _jsonnet
 
 from check_color_rime import COLOR, SOURCE, check_notification_colors, nonvisual, notification_owners
 from semantic_keys import compare, semantics
+from color_contrast import check_contrast, contrast, minimum_contrast
 
 spec = importlib.util.spec_from_file_location('assemble', COLOR / 'assemble.py')
 assembly = importlib.util.module_from_spec(spec)
@@ -195,6 +196,27 @@ class AssemblyTests(unittest.TestCase):
                 assembly.package(out, archive)
             self.assertEqual(archive.read_bytes(), original)
 
+    def test_reject_missing_or_misordered_directory_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = assembly.assemble(Path(tmp) / 'color-rime')
+            archive = Path(tmp) / 'good.cskin'
+            assembly.package(out, archive)
+            with ZipFile(archive) as source:
+                self.assertEqual(source.namelist()[0], 'color-rime/')
+                self.assertIn('color-rime/jsonnet/', source.namelist())
+                variants = {
+                    'no-directories': [n for n in source.namelist() if not n.endswith('/')],
+                    'missing-parent': [n for n in source.namelist() if n != 'color-rime/jsonnet/'],
+                    'root-last': source.namelist()[1:] + ['color-rime/'],
+                }
+                for name, names in variants.items():
+                    broken = Path(tmp) / (name + '.cskin')
+                    with ZipFile(broken, 'w') as target:
+                        for member in names:
+                            target.writestr(member, source.read(member))
+                    with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'directory'):
+                        assembly.validate_package(broken)
+
     def test_reject_missing_required_package_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = assembly.assemble(Path(tmp) / 'color-rime')
@@ -208,6 +230,65 @@ class AssemblyTests(unittest.TestCase):
                             target.writestr(name, source.read(name))
                 with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, 'missing required files'):
                     assembly.validate_package(broken)
+
+
+class ContrastTests(unittest.TestCase):
+    def setUp(self):
+        self.doc = {
+            'keyboardBackgroundStyle': {'normalColor': '#EEF0F6'},
+            'keyboardLayout': [{'Cell': 'key'}],
+            'key': {'backgroundStyle': [{'styleName': 'face'}], 'foregroundStyle': ['label'],
+                    'notification': ['notification']},
+            'face': {'normalColor': ['#2B66C6EE', '#4D7ABDF2'],
+                     'highlightColor': '#224488'},
+            'label': {'normalColor': '#FFFFFF', 'highlightColor': '#FFFFFF'},
+            'notification': {'backgroundStyle': 'pressedFace'},
+            'pressedFace': {'normalColor': '#224488', 'highlightColor': '#224488'},
+            'toolbarLayout': [{'Cell': 'toolbar'}],
+            'toolbar': {'backgroundStyle': 'bar', 'foregroundStyle': 'icon'},
+            'bar': {'normalColor': '#EEF0F6', 'highlightColor': '#EEF0F6'},
+            'icon': {'buttonStyleType': 'assetImage', 'normalColor': '#333340', 'highlightColor': '#333340'},
+        }
+        candidate = {'textColor': '#000000', 'commentColor': '#000000', 'indexColor': '#000000',
+                     'preferredTextColor': '#FFFFFF', 'preferredCommentColor': '#FFFFFF',
+                     'preferredIndexColor': '#FFFFFF', 'preferredBackgroundColor': '#6F43C5EE',
+                     'highlightBackgroundColor': '#8762C6'}
+        self.doc.update({name: candidate.copy() for name in ('horizontalCandidateStyle', 'verticalCandidateStyle')})
+        self.targets = {'directColors': {'icon': ['normalColor', 'highlightColor']}}
+
+    def test_known_ratios_alpha_and_gradient_interior(self):
+        self.assertAlmostEqual(contrast('#000000', '#FFFFFF', '#FFFFFF'), 21)
+        self.assertAlmostEqual(contrast('#FFFFFF', '#FFFFFF', '#FFFFFF'), 1)
+        self.assertLess(contrast('#00000080', '#FFFFFF', '#FFFFFF'), 5)
+        self.assertLess(minimum_contrast('#777777', ['#000000', '#FFFFFF'], '#FFFFFF'), 1.02)
+        result = check_contrast(self.doc, self.targets)
+        self.assertEqual(result['candidate']['count'], 24)
+        self.assertGreaterEqual(result['key']['minimum'], 3)
+
+    def test_reject_candidate_text_comment_index_in_selected_and_pressed_states(self):
+        for name in ('horizontalCandidateStyle', 'verticalCandidateStyle'):
+            for field in ('preferredTextColor', 'preferredCommentColor', 'preferredIndexColor',
+                          'textColor', 'commentColor', 'indexColor'):
+                changed = copy.deepcopy(self.doc)
+                changed[name][field] = '#333340'
+                with self.subTest(name=name, field=field), self.assertRaisesRegex(AssertionError, 'contrast'):
+                    check_contrast(changed, self.targets)
+
+    def test_reject_canvas_foreground_and_low_contrast_toolbar_icon(self):
+        for color in ('#EEF0F6', '#CCCCCC'):
+            changed = copy.deepcopy(self.doc)
+            changed['icon']['normalColor'] = color
+            with self.subTest(color=color), self.assertRaises(AssertionError):
+                check_contrast(changed, self.targets)
+
+    def test_reject_bright_gradient_and_notification_background(self):
+        for name, field, value in [('face', 'normalColor', ['#1696BCEE', '#4FD2F6F2']),
+                                   ('face', 'highlightColor', '#68D8F7F8'),
+                                   ('pressedFace', 'normalColor', '#FFFFFF')]:
+            changed = copy.deepcopy(self.doc)
+            changed[name][field] = value
+            with self.subTest(name=name, field=field), self.assertRaisesRegex(AssertionError, 'contrast'):
+                check_contrast(changed, self.targets)
 
 
 if __name__ == '__main__':

@@ -5,8 +5,9 @@ import io
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path, PurePosixPath
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile
 
 import _jsonnet
 import yaml
@@ -52,12 +53,12 @@ def assemble(output, version=None, variant='p2'):
     return output
 
 
-def preview(output):
+def preview(output, theme='dark', destination=None):
     """Draw a schematic from the actual generated portrait key widths and colors."""
     entry = output / 'jsonnet/main.jsonnet'
     content = _jsonnet.evaluate_snippet(
         str(entry.parent / 'preview.jsonnet'),
-        '(import "main.jsonnet")["dark/pinyin_26_portrait.yaml"]',
+        '(import "main.jsonnet")["' + theme + '/pinyin_26_portrait.yaml"]',
         jpathdir=[str(entry.parent)])
     doc = yaml.safe_load(json.loads(content))
     variant = json.loads((entry.parent / 'color-variant.json').read_text())
@@ -66,11 +67,28 @@ def preview(output):
     def rgba(value):
         return ImageColor.getcolor('#' + value.lstrip('#'), 'RGBA')
 
-    image = Image.new('RGBA', (1000, 650), rgba(canvas))
+    image = Image.new('RGBA', (1000, 750), rgba(canvas))
     draw = ImageDraw.Draw(image)
     font = ImageFont.load_default(size=26)
-    draw.text((20, 15), f'color-rime {variant} / generated preview', font=font, fill='white')
-    draw.text((20, 52), 'Schematic: main labels and key faces; not a device screenshot', fill='white')
+    for name in ['NotoSansCJK-Regular.ttc', 'Arial Unicode.ttf']:
+        try:
+            font = ImageFont.truetype(name, size=26)
+            break
+        except OSError:
+            pass
+    palette = json.loads((entry.parent / 'color-palette.json').read_text())[theme]
+    ink = rgba(palette['ink'])
+    draw.text((20, 8), f'color-rime {variant} / {theme} / pinyin portrait', font=font, fill=ink)
+    draw.text((20, 48), 'Generated schematic, not a device screenshot; sample candidates', fill=ink)
+    candidate = doc['horizontalCandidateStyle']
+    selected = Image.new('RGBA', (310, 74), rgba(candidate['preferredBackgroundColor']))
+    image.alpha_composite(selected, (15, 85))
+    draw.text((25, 92), '1  你好', font=font, fill=rgba(candidate['preferredTextColor']))
+    draw.text((135, 124), 'ni hao', fill=rgba(candidate['preferredCommentColor']))
+    draw.text((350, 100), '2  你', font=font, fill=rgba(candidate['textColor']))
+    draw.text((460, 124), 'ni', fill=rgba(candidate['commentColor']))
+    draw.text((650, 100), '3  好', font=font, fill=rgba(candidate['textColor']))
+    draw.text((760, 124), 'hao', fill=rgba(candidate['commentColor']))
     rows = []
 
     def visit(node):
@@ -100,7 +118,7 @@ def preview(output):
             w = 980 * width / total
             if w <= 0:
                 continue
-            y = 95 + row_index * height
+            y = 175 + row_index * height
             refs = node.get('backgroundStyle')
             if isinstance(refs, list):
                 refs = refs[0]['styleName']
@@ -119,7 +137,7 @@ def preview(output):
             draw.text((x + w / 2, y + height / 2), labels.get(label, label.upper()),
                       anchor='mm', font=font, fill='white')
             x += w
-    image.convert('RGB').save(output / 'demo.png')
+    image.convert('RGB').save(destination or output / 'demo.png')
 
 
 def validate_package(archive):
@@ -128,6 +146,8 @@ def validate_package(archive):
         names = bundle.namelist()
         if len(names) != len(set(names)):
             raise ValueError('duplicate archive member')
+        if not names or names[0] != 'color-rime/' or not bundle.infolist()[0].is_dir():
+            raise ValueError('first archive entry must be color-rime/ directory')
         files = {}
         for name in names:
             parts = PurePosixPath(name).parts
@@ -145,6 +165,13 @@ def validate_package(archive):
             raise ValueError('missing required files: ' + ', '.join(sorted(missing)))
         if extra := files.keys() - required:
             raise ValueError('unexpected package files: ' + ', '.join(sorted(extra)))
+        directories = {info.filename for info in bundle.infolist() if info.is_dir()}
+        needed = {'color-rime/'} | {
+            str(parent) + '/' for name in files
+            for parent in (PurePosixPath('color-rime') / name).parents if str(parent) != '.'
+        }
+        if missing := needed - directories:
+            raise ValueError('missing directory entries: ' + ', '.join(sorted(missing)))
         with Image.open(io.BytesIO(files['demo.png'])) as demo:
             if demo.format != 'PNG' or min(demo.size) <= 0:
                 raise ValueError('invalid demo.png')
@@ -186,11 +213,10 @@ def package(output, archive):
     if archive.exists():
         raise FileExistsError('package already exists')
     preview(output)
-    with ZipFile(archive, 'x', compression=ZIP_DEFLATED) as bundle:
-        for path in sorted(output.rglob('*')):
-            if path.is_file():
-                bundle.write(path, path.relative_to(output.parent))
-    print(f'package files checked: {validate_package(archive)}; CRC, preview, imports and source files passed')
+    subprocess.run(['zip', '-r', str(archive), output.name, '-x', '*.DS_Store',
+                    '-x', '__MACOSX', '-x', '._*'], cwd=output.parent, check=True,
+                   stdout=subprocess.DEVNULL)
+    print(f'package files checked: {validate_package(archive)}; directories, CRC, preview, imports and source files passed')
 
 
 def main():
@@ -199,12 +225,20 @@ def main():
     parser.add_argument('--version')
     parser.add_argument('--variant', choices=['p0', 'p1', 'p2'], default='p2')
     parser.add_argument('--package', type=Path, metavar='FILE.cskin')
+    parser.add_argument('--previews', type=Path, help='export dark and light portrait schematics outside the skin')
     args = parser.parse_args()
     output = assemble(args.output, args.version, args.variant)
     print('assembled color-rime')
     if args.package:
         package(output, args.package)
         print('packaged ' + args.package.name)
+    if args.previews:
+        previews = args.previews.resolve()
+        if previews == output or output in previews.parents or previews == REPO or REPO in previews.parents:
+            parser.error('previews must be outside the repository and assembled tree')
+        previews.mkdir(parents=True, exist_ok=False)
+        for theme in ['dark', 'light']:
+            preview(output, theme, previews / ('color-rime-' + theme + '.png'))
 
 
 if __name__ == '__main__':

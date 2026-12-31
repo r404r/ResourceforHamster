@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from semantic_keys import VISUAL, all_cells, compare, semantics
+from color_contrast import check_contrast
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -99,6 +100,7 @@ def check(baseline, rendered, variant='p2'):
     after = {p.relative_to(rendered) for p in rendered.rglob('*.yaml')}
     assert before == after, 'rendered file set changed'
     count = semantic_count = strict_count = notification_count = 0
+    contrast_totals = {group: {'count': 0, 'minimum': float('inf')} for group in ('candidate', 'key', 'toolbar')}
     for rel in sorted(before):
         old, new = load(baseline / rel), load(rendered / rel)
         if rel.name == 'config.yaml':
@@ -162,10 +164,23 @@ def check(baseline, rendered, variant='p2'):
                 count += 1
         for style, fields in t['directColors'].items():
             for field in fields:
-                want = (p['keys'][4]['normal'][0] if field in {'preferredBackgroundColor', 'highlightBackgroundColor'}
-                        else p['canvas'] if field in {'backgroundColor', 'normalColor', 'highlightColor'} else p['ink'])
+                if 'ForegroundStyle' in style:
+                    want = p['ink'] if style.startswith('toolbar') else '#FFFFFF'
+                elif field == 'preferredBackgroundColor':
+                    want = p['candidate']['selected']
+                elif field == 'highlightBackgroundColor':
+                    want = p['candidate']['pressed']
+                elif field.startswith('preferred'):
+                    want = '#FFFFFF'
+                elif field in {'backgroundColor', 'normalColor', 'highlightColor'}:
+                    want = p['canvas']
+                else:
+                    want = p['ink'] if field == 'separatorColor' else p['candidate']['text']
                 assert new[style][field] == want, f'{rel}: {style}.{field}'
                 count += 1
+        for group, result in check_contrast(new, t).items():
+            contrast_totals[group]['count'] += result['count']
+            contrast_totals[group]['minimum'] = min(contrast_totals[group]['minimum'], result['minimum'])
         strict_count += len(list(compare(nonvisual(old), nonvisual(normalized))))
     print(f'keyboard configurations checked: {len(before) - 1}')
     print(f'diagnostic variant checked: {variant}')
@@ -173,6 +188,9 @@ def check(baseline, rendered, variant='p2'):
     print(f'nonvisual differences: {strict_count}')
     print(f'notification background branches checked: {notification_count}')
     print(f'color assertions: {count}; failed: 0')
+    if variant != 'p0':
+        for group, result in contrast_totals.items():
+            print(f'{group} contrast assertions: {result["count"]}; minimum: {result["minimum"]:.3f}:1; failed: 0')
     assert semantic_count == 0 and strict_count == 0, 'behavior changed'
 
 

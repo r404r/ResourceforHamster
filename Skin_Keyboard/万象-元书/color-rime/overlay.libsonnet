@@ -41,10 +41,17 @@ local applyColors(prefix, theme, orientation, base) =
       normalImage:: null, highlightImage:: null,
       buttonStyleType: 'geometry',
     } for n in t.canvas }
-  + { [n]: base[n] + { [field]:
-      if std.member(['preferredBackgroundColor', 'highlightBackgroundColor'], field) then p.keys[4].normal[0]
+  + { [n]:
+      local foreground = std.member(['cn2enButtonForegroundStyle', 'en2cnButtonForegroundStyle', 'toolbarButtonswitchKeyboardForegroundStyle'], n);
+      base[n] + { [field]:
+      if foreground then
+        if n == 'toolbarButtonswitchKeyboardForegroundStyle' then p.ink else '#FFFFFF'
+      else if field == 'preferredBackgroundColor' then p.candidate.selected
+      else if field == 'highlightBackgroundColor' then p.candidate.pressed
+      else if std.member(['preferredTextColor', 'preferredCommentColor', 'preferredIndexColor'], field) then '#FFFFFF'
       else if std.member(['backgroundColor', 'normalColor', 'highlightColor'], field) then p.canvas
-      else p.ink
+      else if field == 'separatorColor' then p.ink
+      else p.candidate.text
     for field in t.directColors[n] } for n in std.objectFields(t.directColors) }
   + { [key]: base[key] { backgroundStyle: refs(key, base[key].backgroundStyle) }
       + (if std.length([n for n in t.keys[key].notifications if std.member(t.sharedNotifications, n)]) > 0 then {
