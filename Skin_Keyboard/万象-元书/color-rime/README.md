@@ -4,6 +4,23 @@
 
 本目录只存配色层、色值、已知样式名清单与组装脚本，不能直接导入。组装时复制同级 `WanxiangSkin`，保留原覆盖层为 `wanxiang-overlay.libsonnet`，包装层先运行原覆盖再叠配色；`main.jsonnet` 字节不变，所有 import 都在包内。
 
+## 发布包选择
+
+- `color-rime_<tag>.cskin`：预编译包，发布时用同一份源码运行 `tools/skin-check/render.py`，包含 `config.yaml` 和 light/dark 键盘 YAML、预览及资源，不带 `jsonnet/`。适合直接使用。
+- `color-rime-src_<tag>.cskin`：源码包，保留自包含 Jsonnet；需要在手机上修改 `Custom.libsonnet` 等选项再生成时选它，并在元书皮肤开发者模式运行 `main.jsonnet`。
+
+两种包的内部目录和显示名都为 `color-rime`，请分别测试，导入前移除设备上的同名旧皮肤，避免残留文件和缓存影响。预编译省去设备端 Jsonnet 生成，仍有 YAML 加载、复制或旧 schema 迁移耗时；实际导入/选择行为与等待时间待真机验证（Unverified），没有宣称 10 倍提速。
+
+组装器默认 `--mode source`，预编译需显式指定：
+
+```sh
+python3 Skin_Keyboard/万象-元书/color-rime/assemble.py ../prebuilt/color-rime \
+  --mode prerendered --version test --package ../color-rime_test.cskin
+python3 tools/skin-check/check_prerendered.py ../prebuilt-check --skin color-rime
+```
+
+源码模式保留原有包内容，包内使用 `PACKAGE-README.md` 的既有文案；本页为仓库当前使用说明。预编译包与同源源码的渲染输出逐字节比对，资源、归属说明与预览均保留。预编译模式不接受 `--previews`；额外预览请先用源码模式导出。
+
 ## 组装和验证
 
 在仓库根目录运行，Python 依赖见 `tools/skin-check/requirements.txt`：
@@ -14,7 +31,7 @@ python3 Skin_Keyboard/万象-元书/color-rime/assemble.py ../build/color-rime \
 python3 tools/skin-check/check_color_rime.py ../check-color
 ```
 
-输出目录必须名为 `color-rime`，在仓库外且尚不存在；脚本不会覆盖已有目录或包。包内顶层目录及 `config.yaml` 的 name 均为 `color-rime`。导入包后可以与万象键盘并存。正式资产名为 `color-rime_<tag>.cskin`。
+输出目录必须名为 `color-rime`，在仓库外且尚不存在；脚本不会覆盖已有目录或包。包内顶层目录及 `config.yaml` 的 name 均为 `color-rime`。导入包后可以与万象键盘并存。两种正式资产名见上方「发布包选择」。
 
 打包需要系统 `zip`，与 WanxiangSkin 一样调用 `zip -r`；第一条必须是 `color-rime/` 目录，其它父目录也必须有独立条目。检查器会拒绝只有文件条目的 ZIP。`--previews ../portraits` 可额外导出带示例候选栏的深浅色拼音竖屏图，不把图片加到皮肤目录；预览图是生成配置示意，不能替代真机验证。
 
@@ -22,7 +39,7 @@ python3 tools/skin-check/check_color_rime.py ../check-color
 
 `color_contrast.py` 从实际生成配置读取前景、背景与通知引用，合成透明色，采样渐变端点及内部的最低 sRGB 对比度；候选文字/注释/序号至少 4.5:1，工具栏及键面主标签/图标至少 3:1。缺省未输出的可选上/下划角标引用沿用源配置，由语义比较保持不变；没有把它们当作已渲染图标。
 
-打包时从实际 Jsonnet 输出绘制 `demo.png`（深色竖屏主键面示意，非设备截图），并检查最终 ZIP 的必需文件、PNG、目录层级、config、资源字节、原 main/覆盖层、包内 import 和 CRC。CI 同时构建并检查实际包。包与现有 WanxiangSkin 发布资产一样携带自包含 Jsonnet 源码，不附预渲染键盘 YAML；元书实际读取的是编译后的 YAML，源包的设备编译结果仍需真机确认。只有本地 Jsonnet 成功不能证明设备可用。
+打包时从实际 Jsonnet 输出绘制 `demo.png`（深色竖屏主键面示意，非设备截图），并检查最终 ZIP 的必需文件、PNG、目录层级、config、资源字节、原 main/覆盖层、包内 import 和 CRC。CI 同时构建并检查实际包。源码包与现有 WanxiangSkin 发布资产一样携带自包含 Jsonnet 源码，不附预渲染键盘 YAML；元书实际读取的是编译后的 YAML，源包的设备编译结果仍需真机确认。只有本地 Jsonnet 成功不能证明设备可用。
 
 排查安装问题时可用 `--variant p0|p1|p2`（默认 p2），版本号和外部文件名应同时带相应后缀：
 
