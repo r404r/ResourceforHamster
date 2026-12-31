@@ -1,5 +1,16 @@
 # skin-check：WanxiangSkin 覆盖层检查
 
+## color 预编译发布包
+
+两个组装入口支持 `--mode source|prerendered`（默认 source）。预编译直接调用未修改的 `render.py`，保留输出字节、原资源和预览，移除 `jsonnet/`。正式资产为预编译，`-src` 资产保留自包含源码。
+
+```sh
+python3 tools/skin-check/check_prerendered.py ../prerendered-check
+python3 -m unittest discover -s tools/skin-check -p test_prerendered.py -v
+```
+
+检查器分别构建源码包、独立渲染，再构建预编译包；比对所有 YAML、资源、README 和预览的字节，检查每个 config 引用在双主题下存在、源码缺席、ZIP 根目录首条及所有父目录条目。负例覆盖漏文件/目录、引用错误、源码残留、字节篡改、重复成员和越界路径。两个检查均接入 push/PR CI，发布的 color 步骤也运行同源检查。
+
 ## color-box 立体版本
 
 `check_color_box.py` 沿用 color-rime 的配色检查与对比度断言，并比较与 WanxiangSkin 的全部语义。
