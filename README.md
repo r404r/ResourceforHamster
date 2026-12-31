@@ -11,6 +11,7 @@ fork 自 [BlackCCCat](https://github.com/BlackCCCat/ResourceforHamster)，定期
 
 ## 元书键盘皮肤
 - [万象键盘 r404r（WanxiangSkin + 覆盖层，v7）](Skin_Keyboard/万象-元书/WanxiangSkin)（主要维护）
+- [color-rime（月虹光谱配色，沿用万象键盘布局和功能）](Skin_Keyboard/万象-元书/color-rime)
 - [元书-仿仓默认](Skin_Keyboard/元书-仿仓默认)
 - [元书-空山素影](Skin_Keyboard/元书-空山素影)
 - [元书-送你一朵小红花](Skin_Keyboard/元书-送你一朵小红花-元书)

@@ -1,0 +1,200 @@
+{
+  "dark": {
+    "canvas": "#18191D",
+    "ink": "#EBEBF0",
+    "keys": [
+      {
+        "normal": [
+          "#127896EA",
+          "#3FA7C4F0"
+        ],
+        "highlight": [
+          "#297C94F4",
+          "#4EA2B9F8"
+        ],
+        "edge": "#084C62F4"
+      },
+      {
+        "normal": [
+          "#1E6FACEA",
+          "#4FA3D9F0"
+        ],
+        "highlight": [
+          "#3475A5F4",
+          "#5C9EC9F8"
+        ],
+        "edge": "#0D3F67F4"
+      },
+      {
+        "normal": [
+          "#2962BEEA",
+          "#639CF1F0"
+        ],
+        "highlight": [
+          "#3F6BB2F4",
+          "#6B98DAF8"
+        ],
+        "edge": "#123269F4"
+      },
+      {
+        "normal": [
+          "#4E55C6EA",
+          "#8C93FBF0"
+        ],
+        "highlight": [
+          "#5C61B8F4",
+          "#8B90E1F8"
+        ],
+        "edge": "#242866F4"
+      },
+      {
+        "normal": [
+          "#6F43C5EA",
+          "#AE7EFBF0"
+        ],
+        "highlight": [
+          "#7956BDF4",
+          "#AA84E8F8"
+        ],
+        "edge": "#371E67F4"
+      },
+      {
+        "normal": [
+          "#913CBEEA",
+          "#CF76F4F0"
+        ],
+        "highlight": [
+          "#914FB3F4",
+          "#C17CDDF8"
+        ],
+        "edge": "#491A63F4"
+      },
+      {
+        "normal": [
+          "#B0358CEA",
+          "#EB6EC7F0"
+        ],
+        "highlight": [
+          "#A9488DF4",
+          "#D775BBF8"
+        ],
+        "edge": "#5C1747F4"
+      },
+      {
+        "normal": [
+          "#BC346DEA",
+          "#F36EA5F0"
+        ],
+        "highlight": [
+          "#B34875F4",
+          "#DF75A1F8"
+        ],
+        "edge": "#631737F4"
+      }
+    ],
+    "candidate": {
+      "text": "#EBEBF0",
+      "selected": "#6F43C5EA",
+      "pressed": "#6F43C5EA"
+    }
+  },
+  "light": {
+    "canvas": "#EEF0F6",
+    "ink": "#333340",
+    "keys": [
+      {
+        "normal": [
+          "#106E8AEE",
+          "#3A9AB5F2"
+        ],
+        "highlight": [
+          "#28778EF4",
+          "#4B9BB2F8"
+        ],
+        "edge": "#084C62F4"
+      },
+      {
+        "normal": [
+          "#1B669EEE",
+          "#4996C8F2"
+        ],
+        "highlight": [
+          "#32709EF4",
+          "#5898C0F8"
+        ],
+        "edge": "#0D3F67F4"
+      },
+      {
+        "normal": [
+          "#265AAFEE",
+          "#5B90DEF2"
+        ],
+        "highlight": [
+          "#3D66ABF4",
+          "#6792D2F8"
+        ],
+        "edge": "#123269F4"
+      },
+      {
+        "normal": [
+          "#474EB5EE",
+          "#8086E5F2"
+        ],
+        "highlight": [
+          "#585DB0F4",
+          "#858AD7F8"
+        ],
+        "edge": "#242866F4"
+      },
+      {
+        "normal": [
+          "#6940BBEE",
+          "#A577EEF2"
+        ],
+        "highlight": [
+          "#7452B5F4",
+          "#A37FDFF8"
+        ],
+        "edge": "#371E67F4"
+      },
+      {
+        "normal": [
+          "#8638AFEE",
+          "#BF6DE1F2"
+        ],
+        "highlight": [
+          "#8B4CACF4",
+          "#B977D5F8"
+        ],
+        "edge": "#491A63F4"
+      },
+      {
+        "normal": [
+          "#A33081EE",
+          "#D965B8F2"
+        ],
+        "highlight": [
+          "#A24688F4",
+          "#CF71B4F8"
+        ],
+        "edge": "#5C1747F4"
+      },
+      {
+        "normal": [
+          "#AE3065EE",
+          "#E16599F2"
+        ],
+        "highlight": [
+          "#AC4670F4",
+          "#D6719AF8"
+        ],
+        "edge": "#631737F4"
+      }
+    ],
+    "candidate": {
+      "text": "#000000",
+      "selected": "#6F43C5EE",
+      "pressed": "#8762C6"
+    }
+  }
+}

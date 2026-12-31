@@ -1,5 +1,25 @@
 # skin-check：WanxiangSkin 覆盖层检查
 
+## color-rime 配色版本
+
+`check_color_rime.py` 在仓库外组装独立皮肤，比较全部 32 个键盘配置的按键语义与完整非视觉字段，
+并检查每个键面、按下态、底沿、阴影、文字、候选栏和状态通知的配色。它也校验包内 config 与运行时 config 一致、
+原 main.jsonnet / 覆盖层与资源字节不变。样式清单有新增或遗漏时检查失败，避免上游变化后静默漏色。
+
+每个目标键的所有通知背景分支都须与该键色表一致；共享通知按键克隆，另核对克隆保留原动作与触发条件。
+回归测试包含恢复共用背景的负例。发布检查只在 color-rime 有变化时运行，失败则跳过该包并继续发布其它资产；
+push/PR 检查仍整体报失败。
+
+```sh
+tools/skin-check/check.sh ../baseline
+python3 tools/skin-check/check_color_rime.py ../color-check --baseline ../baseline
+python3 -m unittest discover -s tools/skin-check -p test_color_rime.py -v
+```
+
+输出目录须尚不存在。语义对比忽略明确列举的候选颜色字段（`semantics(..., ignore_colors=True)`，CLI 比较模式同样如此）；
+历史 `--expect` 模式保持原行为，继续检查 expect.json 中已有颜色路径。动作、通知、布局、尺寸和容器边距仍参与比较。
+检查同时在推送、PR 与发布打包前运行。详见 [color-rime](../../Skin_Keyboard/万象-元书/color-rime/README.md)。
+
 r404r 的个人定制不改上游源码，全部写在
 `Skin_Keyboard/万象-元书/WanxiangSkin/jsonnet/overlay.libsonnet`（覆盖层，在渲染结果上做深合并），
 另外还有 `Custom.libsonnet` 的几个选项与已提交的 `config.yaml` 显示名。
