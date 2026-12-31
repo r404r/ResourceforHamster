@@ -10,6 +10,20 @@ python3 -m unittest discover -s tools/skin-check -p test_prerendered.py -v
 ```
 
 检查器分别构建源码包、独立渲染，再构建预编译包；比对所有 YAML、资源、README 和预览的字节，检查每个 config 引用在双主题下存在、源码缺席、ZIP 根目录首条及所有父目录条目。负例覆盖漏文件/目录、引用错误、源码残留、字节篡改、重复成员和越界路径。两个检查均接入 push/PR CI，发布的 color 步骤也运行同源检查。
+## color-glass
+
+`check_color_glass.py` 检查 tinted / neutral 的 32 份配置、布局/动作/通知、非外观字段、
+真实图集与九宫格缩放后的透明合成、候选文字对比度和 zip -r 包。
+键面 ≥3:1，候选 ≥4.5:1；透明键面按黑/白背板的最不利合成界限计算。
+亮边/投影不放字；内部检查区是每个 tile 四周去掉 8px，并补查宽键和窄键缩放。
+
+```sh
+python3 tools/skin-check/check_color_glass.py ../glass-check
+python3 -m unittest discover -s tools/skin-check -p test_color_glass.py -v
+```
+
+发布仅新增独立检查/组装和追加资产步骤，现有皮肤的四个组装步骤与汇总步骤保持原样。
+设备外观、iOS 26 顶圆角及旧 schema 的透明合成仍待真机确认。
 
 ## color-box 立体版本
 

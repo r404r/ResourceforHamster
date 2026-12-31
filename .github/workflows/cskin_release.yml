@@ -286,6 +286,41 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check and package color-glass directory
+        id: color_glass_dir
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="Skin_Keyboard/万象-元书/WanxiangSkin"
+          COLOR="Skin_Keyboard/万象-元书/color-rime"
+          GLASS="Skin_Keyboard/万象-元书/color-glass"
+          PACKAGED_FILES=""
+          CHECK_STATUS="skipped"
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$GLASS" tools/skin-check; then
+            echo "Unchanged since $PREV_TAG, skipping: color-glass"
+          else
+            ASSET="color-glass_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Asset name is not ASCII-safe: $ASSET"
+              exit 1
+            fi
+            if python3 tools/skin-check/check_color_glass.py "$RUNNER_TEMP/glass-check" --baseline "$RUNNER_TEMP/render" && \
+               python3 "$GLASS/assemble.py" "$RUNNER_TEMP/glass-release/color-glass" \
+                 --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"; then
+              CHECK_STATUS="passed"
+              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
+            else
+              CHECK_STATUS="failed"
+              echo "::warning::color-glass checks failed; retaining other release assets"
+            fi
+          fi
+          {
+            echo "check_status=$CHECK_STATUS"
+            echo "packaged_files=$PACKAGED_FILES"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Combine packaged files list
         id: all_files
         env:
@@ -359,6 +394,21 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish color-glass asset
+        if: steps.color_glass_dir.outputs.packaged_files != ''
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ steps.tag.outputs.tag_name }}
+          body: |
+            - `color-glass_${{ steps.tag.outputs.tag_name }}.cskin`：color-glass（静态半透明玻璃，tinted；待真机选择）
+          append_body: true
+          files: ${{ steps.color_glass_dir.outputs.packaged_files }}
+          fail_on_unmatched_files: true
+          prerelease: ${{ steps.tag.outputs.prerelease }}
+          make_latest: ${{ steps.tag.outputs.prerelease == 'true' && 'false' || 'true' }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: No files to release
         if: steps.all_files.outputs.files == ''
