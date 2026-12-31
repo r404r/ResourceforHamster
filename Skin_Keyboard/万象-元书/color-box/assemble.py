@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import shutil
+import sys
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
@@ -17,12 +18,16 @@ from generate_caps import generate
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 COLOR = HERE.parent / 'color-rime'
+sys.path.insert(0, str(REPO / 'tools/skin-check'))
+import prerender as precompiled
 spec = importlib.util.spec_from_file_location('color_rime_assembly', COLOR / 'assemble.py')
 color = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(color)
 
 
-def assemble(output, version=None, profile='B'):
+def assemble(output, version=None, profile='B', mode='source'):
+    if mode not in {'source', 'prerendered'}:
+        raise ValueError('unknown assembly mode')
     output = output.resolve()
     if output.name not in {'color-box', 'color-box-A', 'color-box-B'}:
         raise ValueError('output name must be color-box, color-box-A or color-box-B')
@@ -46,9 +51,11 @@ def assemble(output, version=None, profile='B'):
     config['name'] = output.name
     (output / 'config.yaml').write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
     (output / 'README.md').rename(output / 'COLOR-RIME-README.md')
-    shutil.copy2(HERE / 'README.md', output / 'README.md')
+    shutil.copy2(HERE / 'PACKAGE-README.md', output / 'README.md')
     if profile == 'B':
         generate(output)
+    if mode == 'prerendered':
+        precompiled.prerender(output, preview)
     return output
 
 
@@ -206,17 +213,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--version')
+    parser.add_argument('--mode', choices=['source', 'prerendered'], default='source')
     parser.add_argument('--profile', choices=['A', 'B'], default='B')
     parser.add_argument('--package', type=Path)
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
+    if args.mode == 'prerendered' and args.previews:
+        parser.error('export extra previews with source mode before prerendering')
     if args.previews:
         previews = args.previews.resolve()
         output = args.output.resolve()
         if previews == REPO or REPO in previews.parents or previews == output or output in previews.parents:
             parser.error('previews must be outside the repository and assembled skin')
         previews.mkdir(parents=True, exist_ok=False)
-    output = assemble(args.output, args.version, args.profile)
+    output = assemble(args.output, args.version, args.profile, args.mode)
     print(f'assembled {output.name}; profile {args.profile}')
     if args.package:
         color.package(output, args.package, preview_fn=preview, validate_fn=validate_package)

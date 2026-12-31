@@ -5,6 +5,7 @@ import io
 import json
 import re
 import shutil
+import sys
 import subprocess
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
@@ -16,9 +17,13 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 SOURCE = HERE.parent / 'WanxiangSkin'
+sys.path.insert(0, str(REPO / 'tools/skin-check'))
+import prerender as precompiled
 
 
-def assemble(output, version=None, variant='p2'):
+def assemble(output, version=None, variant='p2', mode='source'):
+    if mode not in {'source', 'prerendered'}:
+        raise ValueError('unknown assembly mode')
     output = output.resolve()
     if output.name != 'color-rime':
         raise ValueError('output directory must be named color-rime')
@@ -46,10 +51,12 @@ def assemble(output, version=None, variant='p2'):
     cfg['name'] = 'color-rime'
     (output / 'config.yaml').write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
     (output / 'README.md').rename(output / 'WANXIANG-README.md')
-    shutil.copy2(HERE / 'README.md', output / 'README.md')
+    shutil.copy2(HERE / 'PACKAGE-README.md', output / 'README.md')
     shutil.copy2(REPO / 'LICENSE', output / 'WANXIANG-LICENSE')
     if version is not None:
         (output / 'version.txt').write_text(version + '\n')
+    if mode == 'prerendered':
+        precompiled.prerender(output, preview)
     return output
 
 
@@ -212,7 +219,12 @@ def package(output, archive, *, preview_fn=None, validate_fn=None):
     archive.parent.mkdir(parents=True, exist_ok=True)
     if archive.exists():
         raise FileExistsError('package already exists')
-    (preview_fn or preview)(output)
+    if (output / 'jsonnet').is_dir():
+        (preview_fn or preview)(output)
+    else:
+        expected = precompiled.tree_files(output)
+        precompiled.validate_files(expected)
+        validate_fn = lambda archive: precompiled.validate_package(archive, expected, output.name)
     subprocess.run(['zip', '-r', str(archive), output.name, '-x', '*.DS_Store',
                     '-x', '__MACOSX', '-x', '._*'], cwd=output.parent, check=True,
                    stdout=subprocess.DEVNULL)
@@ -223,11 +235,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--version')
+    parser.add_argument('--mode', choices=['source', 'prerendered'], default='source')
     parser.add_argument('--variant', choices=['p0', 'p1', 'p2'], default='p2')
     parser.add_argument('--package', type=Path, metavar='FILE.cskin')
     parser.add_argument('--previews', type=Path, help='export dark and light portrait schematics outside the skin')
     args = parser.parse_args()
-    output = assemble(args.output, args.version, args.variant)
+    if args.mode == 'prerendered' and args.previews:
+        parser.error('export extra previews with source mode before prerendering')
+    output = assemble(args.output, args.version, args.variant, args.mode)
     print('assembled color-rime')
     if args.package:
         package(output, args.package)

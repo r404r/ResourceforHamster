@@ -205,21 +205,25 @@ jobs:
           PACKAGED_NOTES=""
           CHECK_STATUS="skipped"
           # The assembled skin depends on both the source tree and its palette.
-          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR"; then
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" tools/skin-check; then
             echo "Unchanged since $PREV_TAG, skipping: color-rime"
           else
             ASSET="color-rime_${TAG_NAME}.cskin"
-            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            SRC_ASSET="color-rime-src_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
               echo "::error::Asset name is not ASCII-safe: $ASSET"
               exit 1
             fi
-            if python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render"; then
+            if python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-check" --baseline "$RUNNER_TEMP/render" \
+              && python3 tools/skin-check/check_prerendered.py "$RUNNER_TEMP/color-pre-check" --skin color-rime; then
               CHECK_STATUS="passed"
-              # Uses the same zip -r directory structure as WanxiangSkin; validates the final archive.
+              # Both modes retain the original internal directory and display name.
               python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-release/color-rime" \
-                --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
-              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
-              PACKAGED_NOTES="- \`$ASSET\`：color-rime（月虹光谱配色）"
+                --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
+              python3 "$COLOR/assemble.py" "$RUNNER_TEMP/color-source-release/color-rime" \
+                --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET"
+              printf -v PACKAGED_FILES '%s\n%s' "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$SRC_ASSET"
+              printf -v PACKAGED_NOTES -- '- `%s`：color-rime（预编译 YAML，直接使用）\n- `%s`：color-rime（源码，自定义选项后需编译）' "$ASSET" "$SRC_ASSET"
             else
               CHECK_STATUS="failed"
               echo "::warning::color-rime checks failed; skipping this skin and retaining other release assets"
@@ -248,21 +252,25 @@ jobs:
           PACKAGED_FILES=""
           PACKAGED_NOTES=""
           CHECK_STATUS="skipped"
-          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$BOX"; then
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$BOX" tools/skin-check; then
             echo "Unchanged since $PREV_TAG, skipping: color-box"
           else
             ASSET="color-box_${TAG_NAME}.cskin"
-            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            SRC_ASSET="color-box-src_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
               echo "::error::Asset name is not ASCII-safe: $ASSET"
               exit 1
             fi
-            if python3 tools/skin-check/check_color_box.py "$RUNNER_TEMP/box-check" --baseline "$RUNNER_TEMP/render"; then
+            if python3 tools/skin-check/check_color_box.py "$RUNNER_TEMP/box-check" --baseline "$RUNNER_TEMP/render" \
+              && python3 tools/skin-check/check_prerendered.py "$RUNNER_TEMP/box-pre-check" --skin color-box; then
               CHECK_STATUS="passed"
-              # Reuses the zip -r entry point; validates the final color-box/ root and resources.
+              # Both modes retain the original internal directory and display name.
               python3 "$BOX/assemble.py" "$RUNNER_TEMP/box-release/color-box" \
-                --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
-              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
-              PACKAGED_NOTES="- \`$ASSET\`：color-box（立体键帽，默认 B）"
+                --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
+              python3 "$BOX/assemble.py" "$RUNNER_TEMP/box-source-release/color-box" \
+                --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET"
+              printf -v PACKAGED_FILES '%s\n%s' "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$SRC_ASSET"
+              printf -v PACKAGED_NOTES -- '- `%s`：color-box（预编译 YAML，直接使用）\n- `%s`：color-box（源码，自定义选项后需编译）' "$ASSET" "$SRC_ASSET"
             else
               CHECK_STATUS="failed"
               echo "::warning::color-box checks failed; skipping this skin and retaining other release assets"
