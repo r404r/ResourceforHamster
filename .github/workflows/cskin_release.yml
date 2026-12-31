@@ -286,6 +286,60 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check and package color-glass directory
+        id: color_glass_dir
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="Skin_Keyboard/万象-元书/WanxiangSkin"
+          COLOR="Skin_Keyboard/万象-元书/color-rime"
+          GLASS="Skin_Keyboard/万象-元书/color-glass"
+          PACKAGED_FILES=""
+          PACKAGED_NOTES=""
+          CHECK_STATUS="skipped"
+          package_profiles() {
+            for PROFILE in tinted neutral; do
+              NAME="color-glass-$PROFILE"
+              ASSET="${NAME}_${TAG_NAME}.cskin"
+              SRC_ASSET="${NAME}-src_${TAG_NAME}.cskin"
+              if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                echo "::error::Asset name is not ASCII-safe: $ASSET"
+                return 1
+              fi
+              python3 "$GLASS/assemble.py" "$RUNNER_TEMP/glass-release/$NAME" \
+                --profile "$PROFILE" --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET" || return 1
+              python3 "$GLASS/assemble.py" "$RUNNER_TEMP/glass-source-release/$NAME" \
+                --profile "$PROFILE" --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET" || return 1
+              PACKAGED_FILES+="$RUNNER_TEMP/$ASSET"$'\n'"$RUNNER_TEMP/$SRC_ASSET"$'\n'
+              printf -v PROFILE_NOTES -- '- `%s`：%s（预编译 YAML，直接使用）\n- `%s`：%s（源码，自定义选项后需编译）\n' "$ASSET" "$NAME" "$SRC_ASSET" "$NAME"
+              PACKAGED_NOTES+="$PROFILE_NOTES"
+            done
+          }
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$GLASS" tools/skin-check; then
+            echo "Unchanged since $PREV_TAG, skipping: color-glass"
+          else
+            if python3 tools/skin-check/check_color_glass.py "$RUNNER_TEMP/glass-check" --baseline "$RUNNER_TEMP/render" && \
+               package_profiles; then
+              CHECK_STATUS="passed"
+            else
+              CHECK_STATUS="failed"
+              PACKAGED_FILES=""
+              PACKAGED_NOTES=""
+              echo "::warning::color-glass checks failed; retaining other release assets"
+            fi
+          fi
+          {
+            echo "check_status=$CHECK_STATUS"
+            echo "packaged_files<<EOF"
+            echo "$PACKAGED_FILES"
+            echo "EOF"
+            echo "packaged_notes<<EOF"
+            echo "$PACKAGED_NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Combine packaged files list
         id: all_files
         env:
@@ -297,10 +351,12 @@ jobs:
           NOTES_COLOR_RIME: ${{ steps.color_rime_dir.outputs.packaged_notes }}
           FILES_COLOR_BOX: ${{ steps.color_box_dir.outputs.packaged_files }}
           NOTES_COLOR_BOX: ${{ steps.color_box_dir.outputs.packaged_notes }}
+          FILES_COLOR_GLASS: ${{ steps.color_glass_dir.outputs.packaged_files }}
+          NOTES_COLOR_GLASS: ${{ steps.color_glass_dir.outputs.packaged_notes }}
         run: |
           # Remove empty lines
-          FILES=$(printf '%s\n%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" "$FILES_COLOR_BOX" | sed '/^$/d')
-          NOTES=$(printf '%s\n%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" "$NOTES_COLOR_BOX" | sed '/^$/d')
+          FILES=$(printf '%s\n%s\n%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" "$FILES_COLOR_BOX" "$FILES_COLOR_GLASS" | sed '/^$/d')
+          NOTES=$(printf '%s\n%s\n%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" "$NOTES_COLOR_BOX" "$NOTES_COLOR_GLASS" | sed '/^$/d')
           {
             echo "notes<<EOF"
             echo "$NOTES"
