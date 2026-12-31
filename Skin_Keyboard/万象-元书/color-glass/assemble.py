@@ -28,8 +28,10 @@ color = module('glass_color_assembly', COLOR / 'assemble.py')
 caps = module('glass_caps', HERE / 'generate_caps.py')
 
 
-def assemble(output, version=None, profile='tinted'):
+def assemble(output, version=None, profile='tinted', mode='source'):
     output = output.resolve()
+    if mode not in {'source', 'prerendered'}:
+        raise ValueError('unknown assembly mode')
     if profile not in caps.PROFILES:
         raise ValueError('unknown glass profile')
     if output.name not in {'color-glass', 'color-glass-' + profile}:
@@ -53,8 +55,10 @@ def assemble(output, version=None, profile='tinted'):
     config = yaml.safe_load((output / 'config.yaml').read_text())
     (output / 'config.yaml').write_text(yaml.safe_dump(config | {'name': output.name}, allow_unicode=True, sort_keys=False))
     (output / 'README.md').rename(output / 'COLOR-RIME-README.md')
-    shutil.copy2(HERE / 'README.md', output / 'README.md')
+    shutil.copy2(HERE / 'PACKAGE-README.md', output / 'README.md')
     caps.generate(output, profile)
+    if mode == 'prerendered':
+        color.precompiled.prerender(output, preview)
     return output
 
 
@@ -106,6 +110,9 @@ def preview(output, theme='dark', destination=None):
     resources = output / theme / 'resources'
     entries = yaml.safe_load((resources / 'color-glass-caps.yaml').read_text())
     with Image.open(resources / 'color-glass-caps.png') as atlas:
+        labels = {'left': '<', 'right': '>', 'head': 'Home', 'tail': 'End', 'select': 'Sel',
+                  'backspace': 'Del', 'cn2en': 'EN', 'en2cn': 'CN', 'spaceRight': ',',
+                  'space': 'Space', 'spaceFirst': 'Space', 'spaceSecond': 'Space'}
         height = 560 / len(rows)
         for row_index, row in enumerate(rows):
             cells = [(c['Cell'], doc[c['Cell']]) for c in row if 'Cell' in c]
@@ -123,7 +130,8 @@ def preview(output, theme='dark', destination=None):
                 tile = nine_slice(tile, desc['insets'], (max(1, round(w - 3)), round(height - 6)))
                 y = 170 + row_index * height
                 image.alpha_composite(tile, (round(x), round(y)))
-                draw.text((x + w / 2, y + height / 2), name.removesuffix('Button').upper(),
+                label = name.removesuffix('Button')
+                draw.text((x + w / 2, y + height / 2), labels.get(label, label.upper()),
                           font=font, fill=p['ink'], anchor='mm')
                 x += w
     image.convert('RGB').save(destination or output / 'demo.png')
@@ -139,13 +147,14 @@ def validate_package(archive):
         for info in bundle.infolist():
             parts = PurePosixPath(info.filename).parts
             assert parts and parts[0] == root and '..' not in parts and '\\' not in info.filename, 'invalid namespace'
+            assert info.filename.rstrip('/') == PurePosixPath(info.filename).as_posix(), 'noncanonical namespace'
             assert not (info.external_attr >> 16 & 0o170000 == 0o120000), 'symlink in package'
             if info.is_dir():
                 directories.add(info.filename)
             else:
                 files['/'.join(parts[1:])] = bundle.read(info)
         needed = {root + '/'} | {str(p) + '/' for f in files for p in (PurePosixPath(root) / f).parents if str(p) != '.'}
-        assert needed <= directories, 'missing directory entries'
+        assert needed == directories, 'missing or unexpected directory entries'
         profile = json.loads(files['jsonnet/glass-profile.json'])
         assert profile in caps.PROFILES and root in {'color-glass', 'color-glass-' + profile}, 'profile mismatch'
         assert json.loads(files['jsonnet/glass-name.json']) == root, 'runtime name mismatch'
@@ -182,15 +191,18 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--version')
     parser.add_argument('--profile', choices=caps.PROFILES, default='tinted')
+    parser.add_argument('--mode', choices=['source', 'prerendered'], default='source')
     parser.add_argument('--package', type=Path)
     parser.add_argument('--previews', type=Path)
     args = parser.parse_args()
+    if args.mode == 'prerendered' and args.previews:
+        parser.error('export previews with source mode before prerendering')
     if args.previews:
         previews, output = args.previews.resolve(), args.output.resolve()
         if previews == REPO or REPO in previews.parents or previews == output or output in previews.parents:
             parser.error('previews must be outside repository and assembled tree')
         previews.mkdir(parents=True, exist_ok=False)
-    output = assemble(args.output, args.version, args.profile)
+    output = assemble(args.output, args.version, args.profile, args.mode)
     if args.package:
         color.package(output, args.package, preview_fn=preview, validate_fn=validate_package)
     if args.previews:

@@ -5,6 +5,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -164,14 +165,33 @@ def main():
     for profile in assembly.caps.PROFILES:
         skin = assembly.assemble(out / profile / ('color-glass-' + profile), 'trial-1', profile)
         rendered = out / profile / 'render'
+        started = time.perf_counter()
         subprocess.run([sys.executable, str(HERE / 'render.py'), str(skin / 'jsonnet'), str(rendered)], check=True)
+        elapsed = time.perf_counter() - started
         check(baseline, rendered, skin, profile)
-        assembly.color.package(skin, out / ('color-glass-' + profile + '.cskin'),
+        source_zip = out / ('color-glass-' + profile + '-src.cskin')
+        assembly.color.package(skin, source_zip,
                                preview_fn=assembly.preview, validate_fn=assembly.validate_package)
         previews = out / 'previews'
         previews.mkdir(exist_ok=True)
         for theme in ('light', 'dark'):
             assembly.preview(skin, theme, previews / (skin.name + '-' + theme + '.png'))
+        precompiled = assembly.color.precompiled
+        expected = {name: data for name, data in precompiled.tree_files(skin).items()
+                    if not name.startswith('jsonnet/')} | precompiled.tree_files(rendered)
+        ready = assembly.assemble(out / profile / 'prerendered' / skin.name, 'trial-1', profile, 'prerendered')
+        archive = out / (skin.name + '.cskin')
+        assembly.color.package(ready, archive)
+        precompiled.validate_package(archive, expected, skin.name)
+        keyboards = [p for p in rendered.rglob('*.yaml') if p.name != 'config.yaml']
+        metrics = {'profile': profile, 'render_seconds': round(elapsed, 3),
+                   'source_package_bytes': source_zip.stat().st_size, 'prerendered_package_bytes': archive.stat().st_size,
+                   'config_bytes': {p.relative_to(rendered).as_posix(): p.stat().st_size for p in keyboards},
+                   'images_bytes': sum(p.stat().st_size for p in skin.rglob('resources/*.png')),
+                   'glass_images_bytes': sum((skin / theme / 'resources/color-glass-caps.png').stat().st_size for theme in ('light', 'dark')),
+                   'precompiled_byte_differences': 0}
+        (out / profile / 'metrics.json').write_text(json.dumps(metrics, indent=2) + '\n')
+        print(json.dumps({k: v for k, v in metrics.items() if k != 'config_bytes'}))
 
 
 if __name__ == '__main__':

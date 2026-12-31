@@ -302,15 +302,18 @@ jobs:
             echo "Unchanged since $PREV_TAG, skipping: color-glass"
           else
             ASSET="color-glass_${TAG_NAME}.cskin"
-            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            SRC_ASSET="color-glass-src_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
               echo "::error::Asset name is not ASCII-safe: $ASSET"
               exit 1
             fi
             if python3 tools/skin-check/check_color_glass.py "$RUNNER_TEMP/glass-check" --baseline "$RUNNER_TEMP/render" && \
                python3 "$GLASS/assemble.py" "$RUNNER_TEMP/glass-release/color-glass" \
-                 --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"; then
+                 --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET" && \
+               python3 "$GLASS/assemble.py" "$RUNNER_TEMP/glass-source-release/color-glass" \
+                 --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET"; then
               CHECK_STATUS="passed"
-              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
+              printf -v PACKAGED_FILES '%s\n%s' "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$SRC_ASSET"
             else
               CHECK_STATUS="failed"
               echo "::warning::color-glass checks failed; retaining other release assets"
@@ -318,7 +321,9 @@ jobs:
           fi
           {
             echo "check_status=$CHECK_STATUS"
-            echo "packaged_files=$PACKAGED_FILES"
+            echo "packaged_files<<EOF"
+            echo "$PACKAGED_FILES"
+            echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
       - name: Combine packaged files list
@@ -403,6 +408,7 @@ jobs:
           name: Release ${{ steps.tag.outputs.tag_name }}
           body: |
             - `color-glass_${{ steps.tag.outputs.tag_name }}.cskin`：color-glass（静态半透明玻璃，tinted；待真机选择）
+            - `color-glass-src_${{ steps.tag.outputs.tag_name }}.cskin`：color-glass（自包含源码，修改后需编译）
           append_body: true
           files: ${{ steps.color_glass_dir.outputs.packaged_files }}
           fail_on_unmatched_files: true

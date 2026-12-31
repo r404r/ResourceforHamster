@@ -14,6 +14,8 @@ python3 tools/skin-check/check_color_glass.py ../glass-check
 
 输出必须在仓库外且不存在。需要 requirements.txt 中的依赖及 zip。组装树和图片不入库；zip -r 含目录条目，校验资源、命名、CRC、来源文件与 import。图片确定性可复现，ZIP 时间戳不是可复现保证。
 
+组装支持 `--mode source|prerendered`，默认 source。正式发布普通包使用 `--mode prerendered`，直接包含 32 份 YAML、资源及预览，无 jsonnet/；`-src` 包保留源码。跟随 main 的同源预编译工具，检查器独立渲染后逐字节比较所有预编译 payload。
+
 检查所有 32 配置的动作、布局、通知和非外观字段；半透明键面按 source-over 合成到黑/白最不利背板后检查文字及图标 ≥3:1，候选文字/注释/序号 ≥4.5:1。图集检查覆盖整个可放字内区及实际九宫格缩放内区；亮边与透明投影不放字。示意图使用实际配置与图集，不是设备截图。
 
 外观参考：[CobraKeyboardSkins](https://github.com/imfuxiao/CobraKeyboardSkins) 中石墨玻璃、暮紫玻璃的通透层次；仅参考外观，未复制 YAML、图片或音频。实现依据：[官方 v1 样式](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/styles/)（查询 2027-01-01）。
