@@ -1,5 +1,19 @@
 # skin-check：WanxiangSkin 覆盖层检查
 
+## color-box 立体版本
+
+`check_color_box.py` 沿用 color-rime 的配色检查与对比度断言，并比较与 WanxiangSkin 的全部语义。
+相对配色输出只允许已知背景样式的明确立体字段变化，通知条件、动作和布局仍精确比较。
+图片方案另查实际 PNG 不透明像素的白字对比度、正常/按下差异、图集描述和逐字节可复现性。
+
+```sh
+python3 tools/skin-check/check_color_box.py ../box-check --profile B
+python3 -m unittest discover -s tools/skin-check -p test_color_box.py -v
+```
+
+A 为几何对照，B 为默认图片键帽。两者的 ZIP 均检查根目录、父目录条目、原资源与包内 import。
+完整说明见 [color-box](../../Skin_Keyboard/万象-元书/color-box/README.md)；真机缩放和立体效果待验证。
+
 ## color-rime 配色版本
 
 `check_color_rime.py` 在仓库外组装独立皮肤，比较全部 32 个键盘配置的按键语义与完整非视觉字段，
