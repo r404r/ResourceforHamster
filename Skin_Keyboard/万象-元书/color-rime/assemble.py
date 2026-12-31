@@ -205,18 +205,18 @@ def validate_package(archive):
     return len(files)
 
 
-def package(output, archive):
+def package(output, archive, *, preview_fn=None, validate_fn=None):
     archive = archive.resolve()
     if archive == REPO or REPO in archive.parents or output in archive.parents:
         raise ValueError('package outside the repository and assembled tree')
     archive.parent.mkdir(parents=True, exist_ok=True)
     if archive.exists():
         raise FileExistsError('package already exists')
-    preview(output)
+    (preview_fn or preview)(output)
     subprocess.run(['zip', '-r', str(archive), output.name, '-x', '*.DS_Store',
                     '-x', '__MACOSX', '-x', '._*'], cwd=output.parent, check=True,
                    stdout=subprocess.DEVNULL)
-    print(f'package files checked: {validate_package(archive)}; directories, CRC, preview, imports and source files passed')
+    print(f'package files checked: {(validate_fn or validate_package)(archive)}; directories, CRC, preview, imports and source files passed')
 
 
 def main():

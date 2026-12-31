@@ -235,6 +235,49 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check and package color-box directory
+        id: color_box_dir
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="Skin_Keyboard/万象-元书/WanxiangSkin"
+          COLOR="Skin_Keyboard/万象-元书/color-rime"
+          BOX="Skin_Keyboard/万象-元书/color-box"
+          PACKAGED_FILES=""
+          PACKAGED_NOTES=""
+          CHECK_STATUS="skipped"
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$BOX"; then
+            echo "Unchanged since $PREV_TAG, skipping: color-box"
+          else
+            ASSET="color-box_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Asset name is not ASCII-safe: $ASSET"
+              exit 1
+            fi
+            if python3 tools/skin-check/check_color_box.py "$RUNNER_TEMP/box-check" --baseline "$RUNNER_TEMP/render"; then
+              CHECK_STATUS="passed"
+              # Reuses the zip -r entry point; validates the final color-box/ root and resources.
+              python3 "$BOX/assemble.py" "$RUNNER_TEMP/box-release/color-box" \
+                --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET"
+              PACKAGED_FILES="$RUNNER_TEMP/$ASSET"
+              PACKAGED_NOTES="- \`$ASSET\`：color-box（立体键帽，默认 B）"
+            else
+              CHECK_STATUS="failed"
+              echo "::warning::color-box checks failed; skipping this skin and retaining other release assets"
+            fi
+          fi
+          {
+            echo "check_status=$CHECK_STATUS"
+            echo "packaged_files<<EOF"
+            echo "$PACKAGED_FILES"
+            echo "EOF"
+            echo "packaged_notes<<EOF"
+            echo "$PACKAGED_NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Combine packaged files list
         id: all_files
         env:
@@ -244,10 +287,12 @@ jobs:
           NOTES_WANXIANGSKIN: ${{ steps.wanxiangskin_dir.outputs.packaged_notes }}
           FILES_COLOR_RIME: ${{ steps.color_rime_dir.outputs.packaged_files }}
           NOTES_COLOR_RIME: ${{ steps.color_rime_dir.outputs.packaged_notes }}
+          FILES_COLOR_BOX: ${{ steps.color_box_dir.outputs.packaged_files }}
+          NOTES_COLOR_BOX: ${{ steps.color_box_dir.outputs.packaged_notes }}
         run: |
           # Remove empty lines
-          FILES=$(printf '%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" | sed '/^$/d')
-          NOTES=$(printf '%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" | sed '/^$/d')
+          FILES=$(printf '%s\n%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" "$FILES_COLOR_BOX" | sed '/^$/d')
+          NOTES=$(printf '%s\n%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" "$NOTES_COLOR_BOX" | sed '/^$/d')
           {
             echo "notes<<EOF"
             echo "$NOTES"

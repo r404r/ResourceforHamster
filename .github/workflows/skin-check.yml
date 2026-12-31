@@ -6,6 +6,7 @@ on:
     paths:
       - 'Skin_Keyboard/万象-元书/WanxiangSkin/**'
       - 'Skin_Keyboard/万象-元书/color-rime/**'
+      - 'Skin_Keyboard/万象-元书/color-box/**'
       - 'tools/skin-check/**'
       - '.github/workflows/skin-check.yml'
       - '.github/workflows/cskin_release.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'Skin_Keyboard/万象-元书/WanxiangSkin/**'
       - 'Skin_Keyboard/万象-元书/color-rime/**'
+      - 'Skin_Keyboard/万象-元书/color-box/**'
       - 'tools/skin-check/**'
       - '.github/workflows/skin-check.yml'
       - '.github/workflows/cskin_release.yml'
@@ -48,3 +50,13 @@ jobs:
             python3 tools/skin-check/check_color_rime.py "$RUNNER_TEMP/color-$variant" \
               --baseline "$RUNNER_TEMP/render" --variant "$variant"
           done
+
+      - name: Check color-box depth profiles and packages
+        run: |
+          for profile in A B; do
+            python3 tools/skin-check/check_color_box.py "$RUNNER_TEMP/box-$profile" --profile "$profile" \
+              --baseline "$RUNNER_TEMP/render" --palette-render "$RUNNER_TEMP/color-check/render"
+          done
+
+      - name: Check color-box negative cases
+        run: python3 -m unittest discover -s tools/skin-check -p test_color_box.py -v
