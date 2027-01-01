@@ -296,13 +296,21 @@ class GlossTests(unittest.TestCase):
             )
         )
         new = steps((REPO / ".github/workflows/cskin_release.yml").read_text())
+        self.assert_release_steps(old, new)
+        # A main checkout already contains the step; all assertions still run.
+        self.assert_release_steps(new, new)
+
+    def assert_release_steps(self, old, new):
         for step in old:
             current = next(s for s in new if s["name"] == step["name"])
             if step.get("id") != "all_files":
                 self.assertEqual(step, current)
         added = [s for s in new if s["name"] not in {s["name"] for s in old}]
-        self.assertEqual([s["id"] for s in added], ["color_gloss_dir"])
-        script = added[0]["run"]
+        expected = [] if any(s.get("id") == "color_gloss_dir" for s in old) else ["color_gloss_dir"]
+        self.assertEqual([s["id"] for s in added], expected)
+        gloss = [s for s in new if s.get("id") == "color_gloss_dir"]
+        self.assertEqual(len(gloss), 1)
+        script = gloss[0]["run"]
         self.assertIn("--mode prerendered", script)
         self.assertIn("--mode source", script)
         self.assertIn("check_color_gloss.py", script)
