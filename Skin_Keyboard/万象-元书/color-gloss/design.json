@@ -2067,9 +2067,10 @@
   "light": {
     "canvas": "#D0D3DA",
     "chrome_ink": "#000000",
+    "ink": "#000000",
+    "minimum_ink_contrast": 3.6,
     "selected": "#FFFFFF",
     "pressed": "#ABB0BA",
-    "popup_ink": "#2E2E2E",
     "shadow": "#797B7E",
     "glow": 0.025,
     "outline": 0.1

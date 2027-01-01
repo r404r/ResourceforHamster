@@ -206,7 +206,8 @@ class GlossTests(unittest.TestCase):
             self.assertEqual(themes["dark"]["canvas"], "#171719")
             self.assertEqual(themes["light"]["canvas"], "#D0D3DA")
             self.assertEqual(themes["light"]["chrome_ink"], "#000000")
-            self.assertEqual(themes["light"]["ink"], themes["dark"]["ink"])
+            self.assertEqual(themes["light"]["ink"], "#000000")
+            self.assertEqual(themes["dark"]["ink"], "#F9FDFE")
         self.assertEqual(assembly.caps.band("spaceButton", 0), 9)
         self.assertEqual(assembly.caps.band("shiftButton", 4), 8)
         self.assertEqual(assembly.caps.band("qButton", 3), 3)
@@ -360,6 +361,46 @@ class ThemeDiagnosticsTests(unittest.TestCase):
                 result = checker.check_contrast(doc, target, Path("unused"), "light", "b")
                 self.assertLess(result["candidate"]["minimum"], 4.5)
                 self.assertTrue(checker.CONTRAST_FAILURES)
+
+
+class DarkInkTests(unittest.TestCase):
+    def test_surface_extrema_reject_black_ink_over_a_dark_pixel(self):
+        from unittest.mock import patch
+        from PIL import Image
+        import check_color_gloss as checker
+
+        tile = Image.new("RGBA", (2, 1))
+        tile.putdata([(0, 0, 0, 255), (255, 255, 255, 255)])
+        checker.full_surface.cache_clear()
+        with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {"mixed": tile})):
+            surfaces = checker.full_surface("unit", "light", "mixed")
+            self.assertEqual(min(contrast_bounds("#000000", *p) for p in surfaces), 1)
+            self.assertEqual(min(contrast_bounds("#FFFFFF", *p) for p in surfaces), 1)
+        checker.full_surface.cache_clear()
+
+    def test_black_ink_survives_pressed_cap_resampling(self):
+        c = assembly.caps
+        tile = c.keycap("b", 8, True, "wide", "light")
+        image = c.nine_slice(tile, c.INSETS, (90, 120))
+        canvas = c.rgb(c.DESIGN["light"]["canvas"])
+        ratios = []
+        for r, g, b, alpha in set(image.get_flattened_data()):
+            color = [v * alpha / 255 + bg * (1 - alpha / 255)
+                     for v, bg in zip((r, g, b), canvas)]
+            ratios.append((c.luminance(color) + 0.05) / 0.05)
+        self.assertGreaterEqual(min(ratios), 3)
+
+    def test_light_ink_adaptation_keeps_alpha_and_bright_face_pixels(self):
+        c = assembly.caps
+        bright = (96, 174, 205, 255)
+        self.assertEqual(c.light_ink_pixel(bright), bright)
+        self.assertEqual(c.light_ink_pixel((0, 0, 0, 0)), (0, 0, 0, 0))
+        for alpha in (0, 50, 128, 230, 255):
+            pixel = c.light_ink_pixel((25, 43, 62, alpha))
+            self.assertEqual(pixel[3], alpha)
+            canvas = c.rgb(c.DESIGN["light"]["canvas"])
+            color = [v * alpha / 255 + b * (1 - alpha / 255) for v, b in zip(pixel, canvas)]
+            self.assertGreaterEqual((c.luminance(color) + 0.05) / 0.05, 3.2)
 
 
 if __name__ == "__main__":

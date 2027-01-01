@@ -300,12 +300,13 @@ def asset_bounds(skin_path, theme):
 @lru_cache(maxsize=240)
 def full_surface(skin_path, theme, name):
     low, high, caps = asset_bounds(skin_path, theme)
-    candidates = (
+    candidates = [
         composite_bounds(pixel, low, high)[1]
         for pixel in set(caps[name].get_flattened_data())
-    )
+    ]
     brightest = max(candidates, key=luminance)
-    return [(brightest, brightest)]
+    darkest = min(candidates, key=luminance)
+    return [(darkest, darkest), (brightest, brightest)]
 
 
 def geometry_json(fg):
@@ -335,10 +336,11 @@ def label_surface(skin_path, theme, image_name, fg_json, sizes_json="null"):
         box = assembly.caps.glyph_box(fg, size)
         pixels.update(resized.crop(box).get_flattened_data())
     composites = [composite_bounds(pixel, low, high) for pixel in pixels]
-    # Exact per-pixel minimum for the actual single-color backdrop avoids the
-    # impossible RGB-box combination of unrelated pixels of a colored rim.
+    # Actual luminance extrema cover black and white ink without combining
+    # unrelated RGB channel extrema into a color that never existed.
     brightest = max((b for _, b in composites), key=luminance)
-    return [(brightest, brightest)]
+    darkest = min((a for a, _ in composites), key=luminance)
+    return [(darkest, darkest), (brightest, brightest)]
 
 
 def check_contrast(doc, target, skin, theme, profile="b", landscape=False, ipad=False):

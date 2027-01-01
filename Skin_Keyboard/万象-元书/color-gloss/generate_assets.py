@@ -56,16 +56,8 @@ def palette(profile):
     }
     light = data | {
         "canvas": p["light"]["canvas"],
+        "ink": p["light"]["ink"],
         "chrome_ink": p["light"]["chrome_ink"],
-        "popup_foregrounds": {
-            name: [s for s in t["foregrounds"] if "HintForeground" in s]
-            for name, t in json.loads((HERE.parent / "color-rime/targets.json").read_text()).items()
-        },
-        "popup_ink": p["light"]["popup_ink"],
-        "popup_symbols": {
-            name: [s for s in t["foregrounds"] if "HintSymbolsForeground" in s]
-            for name, t in json.loads((HERE.parent / "color-rime/targets.json").read_text()).items()
-        },
         "candidate": {"text": p["light"]["chrome_ink"],
                       "selected": p["light"]["selected"],
                       "pressed": p["light"]["pressed"]},
@@ -349,6 +341,37 @@ def darkening(profile, index, kind="round", theme="dark"):
     raise AssertionError("no contrast-preserving image scale")
 
 
+def luminance(color):
+    values = [v / 255 for v in color]
+    return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
+               for w, v in zip((0.2126, 0.7152, 0.0722), values))
+
+
+@lru_cache(maxsize=65536)
+def light_ink_pixel(pixel):
+    """Lift only dark pressed/sidewall pixels; retain every original alpha value."""
+    *color, alpha = pixel
+    canvas = rgb(DESIGN["light"]["canvas"])
+    threshold = DESIGN["light"]["minimum_ink_contrast"]
+
+    def valid(values):
+        composite = [c * alpha / 255 + bg * (1 - alpha / 255)
+                     for c, bg in zip(values, canvas)]
+        return (luminance(composite) + 0.05) / 0.05 >= threshold
+
+    if valid(color):
+        return pixel
+    low, high = 0.0, 1.0
+    for _ in range(12):
+        factor = (low + high) / 2
+        lifted = [round(c + (255 - c) * factor) for c in color]
+        if valid(lifted):
+            high = factor
+        else:
+            low = factor
+    return tuple(round(c + (255 - c) * high) for c in color) + (alpha,)
+
+
 @lru_cache(maxsize=120)
 def keycap(profile, index, pressed=False, kind="round", theme="dark"):
     result = raw_keycap(profile, index, pressed, kind, theme)
@@ -357,6 +380,8 @@ def keycap(profile, index, pressed=False, kind="round", theme="dark"):
         result = result.point(
             [round(c * factor) for c in range(256)] * 3 + list(range(256))
         )
+    if theme == "light":
+        result.putdata([light_ink_pixel(pixel) for pixel in result.get_flattened_data()])
     return result
 
 

@@ -39,8 +39,7 @@ def main():
         ("color-box", "color-box", []),
         ("color-glass-tinted", "color-glass", ["--profile", "tinted"]),
         ("color-glass-neutral", "color-glass", ["--profile", "neutral"]),
-        ("color-liquid-a", "color-liquid", ["--profile", "a"]),
-        ("color-liquid-c", "color-liquid", ["--profile", "c"]),
+        ("color-liquid", "color-liquid", []),
     ]:
         for mode in ("source", "prerendered"):
             paths = []
