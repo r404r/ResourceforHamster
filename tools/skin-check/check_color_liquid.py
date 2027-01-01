@@ -234,8 +234,8 @@ def main():
     displays = {load(p)['name'] for p in (REPO / 'Skin_Keyboard').rglob('config.yaml')} | reserved
     for profile in assembly.caps.PROFILES:
         name = 'color-liquid-' + profile
-        skin = assembly.assemble(out / profile / name, 'trial-1', profile)
-        assert skin.name == load(skin / 'config.yaml')['name'] == name, 'comparison identity'
+        skin = assembly.assemble(out / profile / name, 'check', profile)
+        assert skin.name == load(skin / 'config.yaml')['name'] == name, 'release identity'
         assert name not in reserved and name not in displays, 'skin name collision'
         reserved.add(name)
         displays.add(name)
@@ -252,7 +252,7 @@ def main():
             assembly.preview(skin, theme, previews / (name + '-' + theme + '.png'))
         pre = assembly.color.precompiled
         expected = {n: b for n, b in pre.tree_files(skin).items() if not n.startswith('jsonnet/')} | pre.tree_files(rendered)
-        ready = assembly.assemble(out / profile / 'precompiled' / name, 'trial-1', profile, 'prerendered')
+        ready = assembly.assemble(out / profile / 'precompiled' / name, 'check', profile, 'prerendered')
         archive = out / (name + '.cskin')
         assembly.color.package(ready, archive)
         pre.validate_package(archive, expected, name)

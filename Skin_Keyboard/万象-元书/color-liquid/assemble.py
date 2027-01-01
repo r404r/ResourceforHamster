@@ -34,7 +34,7 @@ def assemble(output, version=None, profile='a', mode='source'):
         raise ValueError('unknown assembly mode')
     if profile not in caps.PROFILES:
         raise ValueError('unknown liquid profile')
-    if output.name not in {'color-liquid', 'color-liquid-' + profile}:
+    if output.name != 'color-liquid-' + profile:
         raise ValueError('output name must match liquid profile')
     if output == REPO or REPO in output.parents:
         raise ValueError('assemble outside repository')
@@ -47,14 +47,12 @@ def assemble(output, version=None, profile='a', mode='source'):
     color.assemble(seed, version)
     seed.rename(output)
     jdir = output / 'jsonnet'
-    (jdir / 'overlay.libsonnet').rename(jdir / 'color-rime-overlay.libsonnet')
     shutil.copy2(HERE / 'overlay.libsonnet', jdir / 'overlay.libsonnet')
     (jdir / 'color-palette.json').write_text(json.dumps(caps.palette(profile), indent=2) + '\n')
     for name, value in [('liquid-profile', profile), ('liquid-name', output.name)]:
         (jdir / (name + '.json')).write_text(json.dumps(value) + '\n')
     config = yaml.safe_load((output / 'config.yaml').read_text())
     (output / 'config.yaml').write_text(yaml.safe_dump(config | {'name': output.name}, allow_unicode=True, sort_keys=False))
-    (output / 'README.md').rename(output / 'COLOR-RIME-README.md')
     shutil.copy2(HERE / 'PACKAGE-README.md', output / 'README.md')
     caps.generate(output, profile)
     shutil.copy2(HERE / 'THIRD-PARTY-NOTICES.txt', output / 'THIRD-PARTY-NOTICES.txt')
@@ -157,7 +155,7 @@ def preview(output, theme='dark', destination=None):
 def validate_package(archive):
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
-        assert names and names[0] in {'color-liquid/', 'color-liquid-a/', 'color-liquid-c/'}, 'invalid root'
+        assert names and names[0] in {'color-liquid-a/', 'color-liquid-c/'}, 'invalid root'
         root = names[0].rstrip('/')
         assert bundle.infolist()[0].is_dir() and len(names) == len(set(names)), 'root/duplicates'
         files, directories = {}, set()
@@ -173,14 +171,14 @@ def validate_package(archive):
         needed = {root + '/'} | {str(p) + '/' for f in files for p in (PurePosixPath(root) / f).parents if str(p) != '.'}
         assert needed == directories, 'missing or unexpected directory entries'
         profile = json.loads(files['jsonnet/liquid-profile.json'])
-        assert profile in caps.PROFILES and root in {'color-liquid', 'color-liquid-' + profile}, 'profile mismatch'
+        assert profile in caps.PROFILES and root == 'color-liquid-' + profile, 'profile mismatch'
         assert json.loads(files['jsonnet/liquid-name.json']) == root, 'runtime name mismatch'
         config = yaml.safe_load(files['config.yaml'])
         assert config['name'] == root, 'display name mismatch'
         assert json.loads(files['jsonnet/color-palette.json']) == caps.palette(profile), 'palette mismatch'
         assert files['jsonnet/overlay.libsonnet'] == (HERE / 'overlay.libsonnet').read_bytes(), 'liquid overlay mismatch'
-        assert files['jsonnet/color-rime-overlay.libsonnet'] == (COLOR / 'overlay.libsonnet').read_bytes(), 'base overlay mismatch'
-        extras = {'THIRD-PARTY-NOTICES.txt', 'jsonnet/liquid-profile.json', 'jsonnet/liquid-name.json', 'jsonnet/color-rime-overlay.libsonnet', 'COLOR-RIME-README.md'}
+        assert not {'jsonnet/color-rime-overlay.libsonnet', 'COLOR-RIME-README.md'} & files.keys(), 'unused inherited files'
+        extras = {'THIRD-PARTY-NOTICES.txt', 'jsonnet/liquid-profile.json', 'jsonnet/liquid-name.json'}
         assert files['THIRD-PARTY-NOTICES.txt'] == (HERE / 'THIRD-PARTY-NOTICES.txt').read_bytes(), 'notice mismatch'
         for theme in ('light', 'dark'):
             for stem, data in [('color-liquid-caps', caps.atlas_bytes(profile, theme)),
@@ -191,9 +189,9 @@ def validate_package(archive):
                     assert files[rel] == expected, 'non-reproducible or altered liquid asset'
         assert bundle.testzip() is None, 'archive CRC failed'
         files['config.yaml'] = yaml.safe_dump(config | {'name': 'color-rime'}, allow_unicode=True, sort_keys=False).encode()
-        files['jsonnet/overlay.libsonnet'] = files['jsonnet/color-rime-overlay.libsonnet']
+        files['jsonnet/overlay.libsonnet'] = (COLOR / 'overlay.libsonnet').read_bytes()
         files['jsonnet/color-palette.json'] = (COLOR / 'palette.json').read_bytes()
-        files['README.md'] = files['COLOR-RIME-README.md']
+        files['README.md'] = (COLOR / 'PACKAGE-README.md').read_bytes()
         memory = io.BytesIO()
         with ZipFile(memory, 'w') as inherited:
             for directory in sorted(directories, key=lambda d: (len(d), d)):
