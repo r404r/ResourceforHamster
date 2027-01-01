@@ -59,9 +59,8 @@ class ReleaseTests(unittest.TestCase):
             if os.environ.get('FAIL_CHECK') and args[0].endswith('check_color_liquid.py'):
                 sys.exit(1)
             if '--package' in args:
-                profile = args[args.index('--profile') + 1]
                 mode = args[args.index('--mode') + 1]
-                if os.environ.get('FAIL_BUILD') == profile + ':' + mode:
+                if os.environ.get('FAIL_BUILD') == mode:
                     sys.exit(1)
                 Path(args[args.index('--package') + 1]).write_bytes(b'package fixture')
         """))
@@ -84,22 +83,20 @@ class ReleaseTests(unittest.TestCase):
         path = Path(self.env['BUILD_CALLS'])
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
-    def test_four_assets_and_explicit_profiles(self):
+    def test_two_assets_and_single_identity(self):
         result = self.run_step(self.package)
         self.assertEqual(result['check_status'], 'passed')
         names = [Path(p).name for p in result['packaged_files'].splitlines()]
-        self.assertEqual(names, [f'color-liquid-{p}{suffix}_v-test.cskin'
-                                 for p in ('a', 'c') for suffix in ('', '-src')])
-        self.assertEqual(len(result['packaged_notes'].splitlines()), 4)
+        self.assertEqual(names, ['color-liquid_v-test.cskin', 'color-liquid-src_v-test.cskin'])
+        self.assertEqual(len(result['packaged_notes'].splitlines()), 2)
         for path in result['packaged_files'].splitlines():
             self.assertTrue(Path(path).is_file())
             self.assertIn('`' + Path(path).name + '`', result['packaged_notes'])
-        self.assertEqual(len(self.calls()), 5)
-        for args, (profile, mode) in zip(self.calls()[1:], [
-                (p, m) for p in ('a', 'c') for m in ('prerendered', 'source')]):
-            self.assertEqual(args[args.index('--profile') + 1], profile)
+        self.assertEqual(len(self.calls()), 3)
+        for args, mode in zip(self.calls()[1:], ('prerendered', 'source')):
+            self.assertNotIn('--profile', args)
             self.assertEqual(args[args.index('--mode') + 1], mode)
-            self.assertEqual(Path(args[1]).name, 'color-liquid-' + profile)
+            self.assertEqual(Path(args[1]).name, 'color-liquid')
 
     def test_unchanged_skips_all_builds(self):
         result = self.run_step(self.package, {'PREV_TAG': 'HEAD'})
@@ -116,11 +113,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(self.calls()), 1)
 
     def test_failure_in_last_build_withholds_partial_assets(self):
-        result = self.run_step(self.package, {'FAIL_BUILD': 'c:source'})
+        result = self.run_step(self.package, {'FAIL_BUILD': 'source'})
         self.assertEqual(result['check_status'], 'failed')
         self.assertEqual(result['packaged_files'], '')
         self.assertEqual(result['packaged_notes'], '')
-        self.assertEqual(len(self.calls()), 5)
+        self.assertEqual(len(self.calls()), 3)
 
     def test_unsafe_asset_name_withholds_assets(self):
         result = self.run_step(self.package, {'TAG_NAME': 'bad/name'})
@@ -141,8 +138,8 @@ class ReleaseTests(unittest.TestCase):
                     'NOTES_COLOR_BOX': '- old' if with_old else '',
                 }
                 result = self.run_step(self.combine, env, cwd=self.root)
-                self.assertEqual(len(result['files'].splitlines()), 4 * with_liquid + with_old)
-                self.assertEqual(len(result['notes'].splitlines()), 4 * with_liquid + with_old)
+                self.assertEqual(len(result['files'].splitlines()), 2 * with_liquid + with_old)
+                self.assertEqual(len(result['notes'].splitlines()), 2 * with_liquid + with_old)
                 self.assertRegex(result['build_date'], r'^\d{4}-\d{2}-\d{2}$')
         release = next(s for s in self.steps if s['name'] == 'Create Release')
         no_files = next(s for s in self.steps if s['name'] == 'No files to release')

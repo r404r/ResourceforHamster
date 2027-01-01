@@ -353,29 +353,27 @@ jobs:
           PACKAGED_FILES=""
           PACKAGED_NOTES=""
           CHECK_STATUS="skipped"
-          package_profiles() {
-            for PROFILE in a c; do
-              NAME="color-liquid-$PROFILE"
-              ASSET="${NAME}_${TAG_NAME}.cskin"
-              SRC_ASSET="${NAME}-src_${TAG_NAME}.cskin"
-              if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
-                echo "::error::Asset name is not ASCII-safe: $ASSET"
-                return 1
-              fi
-              python3 "$LIQUID/assemble.py" "$RUNNER_TEMP/liquid-release/$NAME" \
-                --profile "$PROFILE" --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET" || return 1
-              python3 "$LIQUID/assemble.py" "$RUNNER_TEMP/liquid-source-release/$NAME" \
-                --profile "$PROFILE" --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET" || return 1
-              PACKAGED_FILES+="$RUNNER_TEMP/$ASSET"$'\n'"$RUNNER_TEMP/$SRC_ASSET"$'\n'
-              printf -v PROFILE_NOTES -- '- `%s`：%s（预编译 YAML，直接使用）\n- `%s`：%s（源码，自定义选项后需编译）\n' "$ASSET" "$NAME" "$SRC_ASSET" "$NAME"
-              PACKAGED_NOTES+="$PROFILE_NOTES"
-            done
+          package_liquid() {
+            NAME="color-liquid"
+            ASSET="${NAME}_${TAG_NAME}.cskin"
+            SRC_ASSET="${NAME}-src_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Asset name is not ASCII-safe: $ASSET"
+              return 1
+            fi
+            python3 "$LIQUID/assemble.py" "$RUNNER_TEMP/liquid-release/$NAME" \
+              --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET" || return 1
+            python3 "$LIQUID/assemble.py" "$RUNNER_TEMP/liquid-source-release/$NAME" \
+              --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET" || return 1
+            PACKAGED_FILES+="$RUNNER_TEMP/$ASSET"$'\n'"$RUNNER_TEMP/$SRC_ASSET"$'\n'
+            printf -v LIQUID_NOTES -- '- `%s`：%s（预编译 YAML，直接使用）\n- `%s`：%s（源码，自定义选项后需编译）\n' "$ASSET" "$NAME" "$SRC_ASSET" "$NAME"
+            PACKAGED_NOTES+="$LIQUID_NOTES"
           }
           if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$LIQUID" tools/skin-check; then
             echo "Unchanged since $PREV_TAG, skipping: color-liquid"
           else
             if python3 tools/skin-check/check_color_liquid.py "$RUNNER_TEMP/liquid-check" --baseline "$RUNNER_TEMP/render" && \
-               package_profiles; then
+               package_liquid; then
               CHECK_STATUS="passed"
             else
               CHECK_STATUS="failed"
