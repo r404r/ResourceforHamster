@@ -6,12 +6,40 @@ from pathlib import Path
 
 import yaml
 
-from check_color_gloss import assembly, check_document, contrast_bounds, composite_bounds
+from check_color_gloss import assembly, check_document, check_slice_alpha, contrast_bounds, composite_bounds
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 class GlossTests(unittest.TestCase):
+    def test_all_corners_preserved_at_narrow_and_wide_sizes(self):
+        c = assembly.caps
+        left, right, top, bottom = [c.INSETS[k] for k in ('left', 'right', 'top', 'bottom')]
+        for profile in c.PROFILES:
+            for pressed in (False, True):
+                tile = c.keycap(profile, 9, pressed)
+                check_slice_alpha(tile, c.INSETS)
+                for width, height in ((30, 40), (34, 48), (220, 48)):
+                    resized = assembly.nine_slice(tile, c.INSETS, (width, height))
+                    for a, b in [((0, 0, left, top), (0, 0, left, top)),
+                                 ((64-right, 0, 64, top), (width-right, 0, width, top)),
+                                 ((0, 64-bottom, left, 64), (0, height-bottom, left, height)),
+                                 ((64-right, 64-bottom, 64, 64), (width-right, height-bottom, width, height))]:
+                        with self.subTest(profile=profile, pressed=pressed, size=(width, height), corner=a):
+                            self.assertEqual(tile.crop(a).tobytes(), resized.crop(b).tobytes())
+
+    def test_curved_stretch_band_and_original_insets_rejected(self):
+        c = assembly.caps
+        cap = c.keycap('c', 9, False)
+        for bad in ({'top': 22, 'bottom': 12, 'left': 18, 'right': 8},
+                    c.INSETS | {'bottom': 1}):
+            with self.subTest(insets=bad), self.assertRaisesRegex(AssertionError, 'curved alpha'):
+                check_slice_alpha(cap, bad)
+        bad = cap.copy()
+        bad.putpixel((32, 20), (0, 0, 0, 254))
+        with self.assertRaisesRegex(AssertionError, 'curved alpha'):
+            check_slice_alpha(bad, c.INSETS)
+
     def test_opaque_center_and_pressed_state(self):
         for profile in assembly.caps.PROFILES:
             for band in range(10):

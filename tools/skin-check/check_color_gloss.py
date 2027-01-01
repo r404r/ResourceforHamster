@@ -51,6 +51,22 @@ def composite_bounds(pixel, low, high):
     return over(p, low), over(p, high)
 
 
+def check_slice_alpha(tile, insets):
+    """Only straight edges may enter a stretch band; protect every corner."""
+    alpha = tile.getchannel('A')
+    width, height = tile.size
+    left, right, top, bottom = [insets[k] for k in ('left', 'right', 'top', 'bottom')]
+    assert 0 < left < width - right < width and 0 < top < height - bottom < height, 'invalid slice bands'
+    center_column = alpha.crop((width // 2, 0, width // 2 + 1, height)).tobytes()
+    center_row = alpha.crop((0, height // 2, width, height // 2 + 1)).tobytes()
+    for x in range(left, width - right):
+        assert alpha.crop((x, 0, x + 1, height)).tobytes() == center_column, f'curved alpha in stretch column {x}'
+    for y in range(top, height - bottom):
+        assert alpha.crop((0, y, width, y + 1)).tobytes() == center_row, f'curved alpha in stretch row {y}'
+    # The smallest supported check size must keep a nonempty center band.
+    assert left + right < 30 and top + bottom < 40, 'protected borders exceed narrow check size'
+
+
 def check_document(old, new, target):
     # Restore only the intentionally changed draw type, then compare ALL other data.
     restored = new.copy()
@@ -134,9 +150,10 @@ def asset_bounds(skin_path, theme):
             r = desc['rect']
             assert desc['insets'] == assembly.caps.INSETS, 'slice insets'
             tile = atlas.crop((r['x'], r['y'], r['x'] + r['width'], r['y'] + r['height']))
+            check_slice_alpha(tile, desc['insets'])
             pixels = set(tile.get_flattened_data())
             assert tile.getpixel((32, 32))[3] == 255, 'non-opaque face'
-            for size in ((30, 40), (33, 54), (40, 30), (220, 54), (64, 64)):
+            for size in ((30, 40), (34, 48), (33, 54), (40, 30), (220, 48), (220, 54), (64, 64)):
                 resized = assembly.nine_slice(tile, desc['insets'], size)
                 pixels |= set(resized.get_flattened_data())
             # Cover ALL pixels including transparent corners, shadows and interpolated rims.
