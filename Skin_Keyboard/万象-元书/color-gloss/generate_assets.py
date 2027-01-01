@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Generate reference-colored 3x caps and separate stretchable wide-key light bands."""
 
-import colorsys
 import io
 import json
 import math
@@ -14,7 +13,6 @@ from PIL import Image, ImageFilter
 HERE = Path(__file__).resolve().parent
 DESIGN = json.loads((HERE / "design.json").read_text())
 TILE, INSETS = tuple(DESIGN["tile"]), DESIGN["insets"]
-PROFILES = tuple(DESIGN["profiles"])
 KINDS = ("round", "wide")
 
 
@@ -33,9 +31,7 @@ def kind(key):
     return "round" if len(key) == 7 and key[1:] == "Button" else "wide"
 
 
-def palette(profile):
-    if profile not in PROFILES:
-        raise ValueError("unknown gloss profile")
+def palette():
     p = DESIGN
     color = p["reference_stops"][8][1]
     data = {
@@ -99,42 +95,18 @@ def reflection(x, y, pressed=False, kind="round"):
     )
 
 
-def stops(profile, index):
+def stops(index):
     result = [rgb(c) for c in DESIGN["reference_stops"][index]]
     result[0] = tuple(v * DESIGN["top_tint_scale"] for v in result[0])
-    if profile == "c" and index < 8:
-        hue = colorsys.rgb_to_hls(*(c / 255 for c in rgb(DESIGN["rime_hues"][index])))[
-            0
-        ]
-        result = [
-            tuple(
-                v * 255
-                for v in colorsys.hls_to_rgb(
-                    hue, *colorsys.rgb_to_hls(*(c / 255 for c in color))[1:]
-                )
-            )
-            for color in result
-        ]
     return result
 
 
-def ratio(color):
-    def lum(c):
-        return sum(
-            w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
-            for v, w in zip((v / 255 for v in c), (0.2126, 0.7152, 0.0722))
-        )
-
-    return (lum(rgb(DESIGN["ink"])) + 0.05) / (lum(color) + 0.05)
-
-
 @lru_cache(maxsize=120)
-def raw_keycap(profile, index, pressed=False, kind="round", theme="dark"):
-    palette(profile)
+def raw_keycap(index, pressed=False, kind="round", theme="dark"):
     if kind not in KINDS:
         raise ValueError("unknown reflection kind")
     s, light = DESIGN["shape"], DESIGN["lighting"]
-    colors = stops(profile, index)
+    colors = stops(index)
     if kind == "wide":
         colors = [
             tuple(v + DESIGN["wide_face_bias"] for v in color) for color in colors
@@ -278,69 +250,6 @@ CHECK_SIZES = (
 )
 
 
-@lru_cache(maxsize=60)
-def darkening(profile, index, kind="round", theme="dark"):
-    if theme == "light":
-        return darkening(profile, index, kind, "dark")
-    if not DESIGN["profiles"][profile]["minimum_contrast"]:
-        return 1.0
-    normal = raw_keycap(profile, index, False, kind, theme)
-    models = DESIGN["contrast_envelopes"].get(f"b{index}_{kind}", [])
-    if not models:
-        models = [{"fontSize": 20, "text": "W", "center": {"x": 0.5, "y": 0.54}}]
-    pixels = set()
-    for size in CHECK_SIZES:
-        tile = nine_slice(normal, INSETS, size)
-        for model in models:
-            pixels.update(tile.crop(glyph_box(model, size)).get_flattened_data())
-    canvas = rgb(palette(profile)[theme]["canvas"])
-
-    def valid(factor):
-        for r, g, b, a in pixels:
-            color = tuple(
-                round(c * factor) * a / 255 + v * (1 - a / 255)
-                for c, v in zip((r, g, b), canvas)
-            )
-            if ratio(color) < 3.015:
-                return False
-        return True
-
-    if valid(1):
-        low = 1.0
-    else:
-        low, high = 0.0, 1.0
-        for _ in range(18):
-            f = (low + high) / 2
-            if valid(f):
-                low = f
-            else:
-                high = f
-    # Scaling then resampling can overshoot differently from resampling then
-    # scaling, especially with the narrow-size Lanczos fallback. Verify the
-    # actual operation order and spend at most one 8-bit step per correction.
-    for _ in range(256):
-        shaded = normal.point(
-            [round(c * low) for c in range(256)] * 3 + list(range(256))
-        )
-        actual = set()
-        for size in CHECK_SIZES:
-            image = nine_slice(shaded, INSETS, size)
-            for model in models:
-                actual.update(image.crop(glyph_box(model, size)).get_flattened_data())
-        if all(
-            ratio(
-                tuple(
-                    c * a / 255 + v * (1 - a / 255) for c, v in zip((r, g, b), canvas)
-                )
-            )
-            >= 3.001
-            for r, g, b, a in actual
-        ):
-            return low
-        low = max(0, low - 1 / 255)
-    raise AssertionError("no contrast-preserving image scale")
-
-
 def luminance(color):
     values = [v / 255 for v in color]
     return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4)
@@ -373,13 +282,8 @@ def light_ink_pixel(pixel):
 
 
 @lru_cache(maxsize=120)
-def keycap(profile, index, pressed=False, kind="round", theme="dark"):
-    result = raw_keycap(profile, index, pressed, kind, theme)
-    factor = darkening(profile, index, kind, theme)
-    if factor < 1:
-        result = result.point(
-            [round(c * factor) for c in range(256)] * 3 + list(range(256))
-        )
+def keycap(index, pressed=False, kind="round", theme="dark"):
+    result = raw_keycap(index, pressed, kind, theme)
     if theme == "light":
         result.putdata([light_ink_pixel(pixel) for pixel in result.get_flattened_data()])
     return result
@@ -395,8 +299,7 @@ LANDSCAPE_SIZES = ((189, 112), (253, 105), (353, 112), (472, 112))
 
 
 @lru_cache(maxsize=6)
-def atlas_bytes(profile, theme):
-    palette(profile)
+def atlas_bytes(theme):
     w, h = TILE
     atlas = Image.new("RGBA", (10 * w, 4 * h))
     entries = {}
@@ -404,7 +307,7 @@ def atlas_bytes(profile, theme):
         for k, kind in enumerate(KINDS):
             for row, state in enumerate(("normal", "pressed")):
                 y = (k * 2 + row) * h
-                atlas.paste(keycap(profile, index, bool(row), kind, theme), (index * w, y))
+                atlas.paste(keycap(index, bool(row), kind, theme), (index * w, y))
                 entries[f"b{index}_{kind}_{state}"] = {
                     "rect": {"x": index * w, "y": y, "width": w, "height": h},
                     "insets": INSETS.copy(),
@@ -415,21 +318,20 @@ def atlas_bytes(profile, theme):
 
 
 @lru_cache(maxsize=6)
-def background_bytes(profile, theme):
-    palette(profile)
+def background_bytes(theme):
     width, height = DESIGN["background_size"]
     desc = {"field": {"rect": {"x": 0, "y": 0, "width": width, "height": height}}}
     return (
-        png(Image.new("RGB", (width, height), rgb(palette(profile)[theme]["canvas"]))),
+        png(Image.new("RGB", (width, height), rgb(palette()[theme]["canvas"]))),
         yaml.safe_dump(desc, sort_keys=False).encode(),
     )
 
 
-def generate(output, profile):
+def generate(output):
     for theme in ("light", "dark"):
         for stem, data in [
-            ("color-gloss-caps", atlas_bytes(profile, theme)),
-            ("color-gloss-field", background_bytes(profile, theme)),
+            ("color-gloss-caps", atlas_bytes(theme)),
+            ("color-gloss-field", background_bytes(theme)),
         ]:
             for ext, content in zip(("png", "yaml"), data):
                 dest = output / theme / "resources" / (stem + "." + ext)

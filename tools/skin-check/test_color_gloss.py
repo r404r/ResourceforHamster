@@ -25,39 +25,37 @@ class GlossTests(unittest.TestCase):
             c.INSETS[k] for k in ("left", "right", "top", "bottom")
         ]
         tw, th = c.TILE
-        for profile in c.PROFILES:
-            for pressed in (False, True):
-                for kind in c.KINDS:
-                    tile = c.keycap(profile, 9, pressed, kind)
-                    check_slice_alpha(tile, c.INSETS)
-                    for width, height in ((90, 120), (102, 144), (660, 144)):
-                        resized = assembly.nine_slice(tile, c.INSETS, (width, height))
-                        for a, b in [
-                            ((0, 0, left, top), (0, 0, left, top)),
-                            ((tw - right, 0, tw, top), (width - right, 0, width, top)),
-                            (
-                                (0, th - bottom, left, th),
-                                (0, height - bottom, left, height),
-                            ),
-                            (
-                                (tw - right, th - bottom, tw, th),
-                                (width - right, height - bottom, width, height),
-                            ),
-                        ]:
-                            with self.subTest(
-                                profile=profile,
-                                kind=kind,
-                                pressed=pressed,
-                                size=(width, height),
-                                corner=a,
-                            ):
-                                self.assertEqual(
-                                    tile.crop(a).tobytes(), resized.crop(b).tobytes()
-                                )
+        for pressed in (False, True):
+            for kind in c.KINDS:
+                tile = c.keycap(9, pressed, kind)
+                check_slice_alpha(tile, c.INSETS)
+                for width, height in ((90, 120), (102, 144), (660, 144)):
+                    resized = assembly.nine_slice(tile, c.INSETS, (width, height))
+                    for a, b in [
+                        ((0, 0, left, top), (0, 0, left, top)),
+                        ((tw - right, 0, tw, top), (width - right, 0, width, top)),
+                        (
+                            (0, th - bottom, left, th),
+                            (0, height - bottom, left, height),
+                        ),
+                        (
+                            (tw - right, th - bottom, tw, th),
+                            (width - right, height - bottom, width, height),
+                        ),
+                    ]:
+                        with self.subTest(
+                            kind=kind,
+                            pressed=pressed,
+                            size=(width, height),
+                            corner=a,
+                        ):
+                            self.assertEqual(
+                                tile.crop(a).tobytes(), resized.crop(b).tobytes()
+                            )
 
     def test_curved_stretch_band_and_original_insets_rejected(self):
         c = assembly.caps
-        cap = c.keycap("c", 9)
+        cap = c.keycap(9)
         for bad in (
             {"top": 22, "bottom": 12, "left": 18, "right": 8},
             c.INSETS | {"bottom": 1},
@@ -74,16 +72,15 @@ class GlossTests(unittest.TestCase):
     def test_opaque_center_and_pressed_state(self):
         c = assembly.caps
         center = tuple(v // 2 for v in c.TILE)
-        for profile in c.PROFILES:
-            for band in range(10):
-                cap = c.keycap(profile, band)
-                down = c.keycap(profile, band, True)
-                self.assertEqual(cap.getpixel(center)[3], 255)
-                self.assertEqual(down.getpixel(center)[3], 255)
-                self.assertNotEqual(cap.tobytes(), down.tobytes())
-                self.assertLess(
-                    sum(down.getpixel(center)[:3]), sum(cap.getpixel(center)[:3])
-                )
+        for band in range(10):
+            cap = c.keycap(band)
+            down = c.keycap(band, True)
+            self.assertEqual(cap.getpixel(center)[3], 255)
+            self.assertEqual(down.getpixel(center)[3], 255)
+            self.assertNotEqual(cap.tobytes(), down.tobytes())
+            self.assertLess(
+                sum(down.getpixel(center)[:3]), sum(cap.getpixel(center)[:3])
+            )
 
     def test_wide_reflection_is_horizontal_band(self):
         c = assembly.caps
@@ -123,25 +120,19 @@ class GlossTests(unittest.TestCase):
         self.assertGreater(c.reflection(cx - r + 2, cy), 0)
         self.assertAlmostEqual(c.reflection(cx - 10, cy), c.reflection(cx + 10, cy))
 
-    def test_reference_midpoints_and_only_failing_b_colors_darken(self):
+    def test_reference_midpoints_preserved(self):
         c = assembly.caps
         center = tuple(v // 2 for v in c.TILE)
         for band in range(10):
-            a, b = c.keycap("a", band), c.keycap("b", band)
+            cap = c.keycap(band)
             target = c.rgb(c.DESIGN["reference_stops"][band][1])
-            self.assertLessEqual(
-                max(abs(x - y) for x, y in zip(a.getpixel(center)[:3], target)), 6
-            )
-            if c.darkening("b", band) == 1:
-                self.assertEqual(a.tobytes(), b.tobytes())
-            else:
-                self.assertNotEqual(a.tobytes(), b.tobytes())
+            self.assertLessEqual(max(abs(x-y) for x,y in zip(cap.getpixel(center)[:3], target)), 6)
 
     def test_function_and_space_midpoints_use_their_actual_wide_images(self):
         c = assembly.caps
         center = tuple(v // 2 for v in c.TILE)
         for band in (8, 9):
-            cap = c.keycap("a", band, kind="wide")
+            cap = c.keycap(band, kind="wide")
             target = c.rgb(c.DESIGN["reference_stops"][band][1])
             self.assertLessEqual(
                 max(abs(x - y) for x, y in zip(cap.getpixel(center)[:3], target)), 6
@@ -200,14 +191,13 @@ class GlossTests(unittest.TestCase):
         self.assertEqual(frames[0]["visible"], [19.5, 65, 39.0, 175.2])
         self.assertEqual(frames[1]["cell"][0], 58.5)
 
-    def test_profiles_separate_theme_chrome_and_preserve_key_ink(self):
-        for p in assembly.caps.PROFILES:
-            themes = assembly.caps.palette(p)
-            self.assertEqual(themes["dark"]["canvas"], "#171719")
-            self.assertEqual(themes["light"]["canvas"], "#D0D3DA")
-            self.assertEqual(themes["light"]["chrome_ink"], "#000000")
-            self.assertEqual(themes["light"]["ink"], "#000000")
-            self.assertEqual(themes["dark"]["ink"], "#F9FDFE")
+    def test_themes_separate_chrome_and_preserve_key_ink(self):
+        themes = assembly.caps.palette()
+        self.assertEqual(themes["dark"]["canvas"], "#171719")
+        self.assertEqual(themes["light"]["canvas"], "#D0D3DA")
+        self.assertEqual(themes["light"]["chrome_ink"], "#000000")
+        self.assertEqual(themes["light"]["ink"], "#000000")
+        self.assertEqual(themes["dark"]["ink"], "#F9FDFE")
         self.assertEqual(assembly.caps.band("spaceButton", 0), 9)
         self.assertEqual(assembly.caps.band("shiftButton", 4), 8)
         self.assertEqual(assembly.caps.band("qButton", 3), 3)
@@ -219,7 +209,7 @@ class GlossTests(unittest.TestCase):
         for theme in ("light", "dark"):
             for pressed in (False, True):
                 for kind in c.KINDS:
-                    tile = c.keycap("a", 9, pressed, kind, theme)
+                    tile = c.keycap(9, pressed, kind, theme)
                     check_slice_alpha(tile, insets, landscape=True)
                     resized = c.nine_slice(tile, insets, (253, 105))
                     self.assertEqual(tile.crop((0, 0, 44, 48)).tobytes(),
@@ -343,6 +333,22 @@ class ThemeDiagnosticsTests(unittest.TestCase):
         self.assertEqual(sizes["key"], {(189, 112)})
         self.assertEqual(key_sizes({"keyboardLayout": []}, 844), {})
 
+    def test_light_main_is_strict_and_dark_main_only_reports(self):
+        from unittest.mock import patch
+        import check_color_gloss as checker
+
+        doc = {"keyboardHeight": 205,
+               "keyboardLayout": [{"HStack": {"subviews": [{"Cell": "key"}]}}],
+               "key": {"foregroundStyle": "fg"},
+               "fg": {"buttonStyleType": "text", "fontSize": 20,
+                      "text": "x", "normalColor": "#FFFFFF"}}
+        target = {"foregrounds": ["fg"], "ink": []}
+        with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {})), patch.object(checker, "REPORT_ONLY_CONTRAST", False):
+            result = checker.check_contrast(doc, target, Path("unused"), "dark")
+            self.assertLess(result["key"]["minimum"], 3)
+            with self.assertRaisesRegex(AssertionError, "composited contrast"):
+                checker.check_contrast(doc, target, Path("unused"), "light")
+
     def test_diagnostic_mode_records_failure_and_strict_mode_rejects_it(self):
         from unittest.mock import patch
         import check_color_gloss as checker
@@ -356,9 +362,9 @@ class ThemeDiagnosticsTests(unittest.TestCase):
         with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {})):
             with patch.object(checker, "REPORT_ONLY_CONTRAST", False):
                 with self.assertRaisesRegex(AssertionError, "composited contrast"):
-                    checker.check_contrast(doc, target, Path("unused"), "light", "b")
+                    checker.check_contrast(doc, target, Path("unused"), "light")
             with patch.object(checker, "REPORT_ONLY_CONTRAST", True):
-                result = checker.check_contrast(doc, target, Path("unused"), "light", "b")
+                result = checker.check_contrast(doc, target, Path("unused"), "light")
                 self.assertLess(result["candidate"]["minimum"], 4.5)
                 self.assertTrue(checker.CONTRAST_FAILURES)
 
@@ -380,7 +386,7 @@ class DarkInkTests(unittest.TestCase):
 
     def test_black_ink_survives_pressed_cap_resampling(self):
         c = assembly.caps
-        tile = c.keycap("b", 8, True, "wide", "light")
+        tile = c.keycap(8, True, "wide", "light")
         image = c.nine_slice(tile, c.INSETS, (90, 120))
         canvas = c.rgb(c.DESIGN["light"]["canvas"])
         ratios = []

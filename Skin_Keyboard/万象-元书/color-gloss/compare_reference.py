@@ -27,7 +27,7 @@ def main():
     frames = assembly.layout_frames(doc)
     q = next(f for f in frames if f["name"] == "qButton")["visible"]
     caps = assembly.caps
-    tile = caps.keycap("a", 1)
+    tile = caps.keycap(1)
     w, h = tile.size
     shape, light = caps.DESIGN["shape"], caps.DESIGN["lighting"]
     alpha = tile.getchannel("A")
@@ -66,7 +66,7 @@ def main():
     draw.text((18, 12), "REFERENCE / supplied image", font=font, fill="white")
     draw.text(
         (reference.width + gap + 18, 12),
-        "A / actual YAML + emitted assets",
+        "color-gloss / actual YAML + emitted assets",
         font=font,
         fill="white",
     )
@@ -77,15 +77,15 @@ def main():
         fill="white",
     )
     args.output.mkdir(parents=True, exist_ok=False)
-    result.save(args.output / "reference-vs-a.png")
+    result.save(args.output / "reference-vs-color-gloss.png")
     ratios = {}
     for index in range(10):
-        cap = caps.keycap("a", index, kind="wide" if index >= 8 else "round")
+        cap = caps.keycap(index, kind="wide" if index >= 8 else "round")
         center = cap.getpixel((w // 2, h // 2))[:3]
         ratios[str(index)] = {
             "middle_rgb": "#" + "".join(f"{c:02X}" for c in center),
             "target": caps.DESIGN["reference_stops"][index][1],
-            "middle_contrast": round(caps.ratio(center), 4),
+            "middle_contrast": round(((caps.luminance(caps.rgb(caps.DESIGN["ink"])) + 0.05) / (caps.luminance(center) + 0.05)), 4),
         }
     # Measured color samples avoid the rim and reflection at x=.75.
     gradient_samples = [
@@ -112,7 +112,7 @@ def main():
     before = light["reflection"]
     light["reflection"] = 0
     caps.raw_keycap.cache_clear()
-    unlit = caps.raw_keycap("a", 1, False, "round")
+    unlit = caps.raw_keycap(1, False, "round")
     light["reflection"] = before
     caps.raw_keycap.cache_clear()
     delta = [
@@ -133,7 +133,7 @@ def main():
     rim_before = light["rim"]
     light["rim"] = 0
     caps.raw_keycap.cache_clear()
-    rim_off = caps.raw_keycap("a", 1)
+    rim_off = caps.raw_keycap(1)
     light["rim"] = rim_before
     caps.raw_keycap.cache_clear()
     rim_column = [
@@ -149,7 +149,7 @@ def main():
     depth_before = shape["depth"]
     shape["depth"] = 0
     caps.raw_keycap.cache_clear()
-    wall_off = caps.raw_keycap("a", 1)
+    wall_off = caps.raw_keycap(1)
     shape["depth"] = depth_before
     caps.raw_keycap.cache_clear()
     wall_pixels = sum(

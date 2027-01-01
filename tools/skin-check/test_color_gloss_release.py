@@ -59,9 +59,9 @@ class ReleaseTests(unittest.TestCase):
             if os.environ.get('FAIL_CHECK') and args[0].endswith('check_color_gloss.py'):
                 sys.exit(1)
             if '--package' in args:
-                profile = 'default'
+                build_key = 'default'
                 mode = args[args.index('--mode') + 1]
-                if os.environ.get('FAIL_BUILD') == profile + ':' + mode:
+                if os.environ.get('FAIL_BUILD') == build_key + ':' + mode:
                     sys.exit(1)
                 Path(args[args.index('--package') + 1]).write_bytes(b'package fixture')
         """))

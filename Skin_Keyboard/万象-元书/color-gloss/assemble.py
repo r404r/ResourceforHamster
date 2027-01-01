@@ -29,21 +29,17 @@ color = module("gloss_color_assembly", COLOR / "assemble.py")
 caps = module("gloss_caps", HERE / "generate_assets.py")
 
 
-def assemble(output, version=None, profile="a", mode="source"):
+def assemble(output, version=None, mode="source"):
     output = output.resolve()
     if mode not in {"source", "prerendered"}:
         raise ValueError("unknown assembly mode")
-    if profile not in caps.PROFILES:
-        raise ValueError("unknown gloss profile")
-    if output.name not in {"color-gloss", "color-gloss-" + profile}:
-        raise ValueError("output name must match gloss profile")
+    if output.name != "color-gloss":
+        raise ValueError("output name must be color-gloss")
     if output == REPO or REPO in output.parents:
         raise ValueError("assemble outside repository")
     if output.exists():
         raise FileExistsError("output already exists")
     for name in (
-        "gloss-name.json",
-        "gloss-profile.json",
         "color-rime-overlay.libsonnet",
     ):
         if (color.SOURCE / "jsonnet" / name).exists():
@@ -55,10 +51,8 @@ def assemble(output, version=None, profile="a", mode="source"):
     (jdir / "overlay.libsonnet").rename(jdir / "color-rime-overlay.libsonnet")
     shutil.copy2(HERE / "overlay.libsonnet", jdir / "overlay.libsonnet")
     (jdir / "color-palette.json").write_text(
-        json.dumps(caps.palette(profile), indent=2) + "\n"
+        json.dumps(caps.palette(), indent=2) + "\n"
     )
-    for name, value in [("gloss-profile", profile), ("gloss-name", output.name)]:
-        (jdir / (name + ".json")).write_text(json.dumps(value) + "\n")
     config = yaml.safe_load((output / "config.yaml").read_text())
     (output / "config.yaml").write_text(
         yaml.safe_dump(
@@ -67,7 +61,7 @@ def assemble(output, version=None, profile="a", mode="source"):
     )
     (output / "README.md").rename(output / "COLOR-RIME-README.md")
     shutil.copy2(HERE / "PACKAGE-README.md", output / "README.md")
-    caps.generate(output, profile)
+    caps.generate(output)
     shutil.copy2(HERE / "THIRD-PARTY-NOTICES.txt", output / "THIRD-PARTY-NOTICES.txt")
     if mode == "prerendered":
         color.precompiled.prerender(output, preview)
@@ -178,7 +172,7 @@ def preview(output, theme="dark", destination=None):
         + doc["keyboardHeight"]
     )
     image = Image.new(
-        "RGBA", (round(width * scale), round(height * scale)), rgba(caps.palette("a")[theme]["canvas"])
+        "RGBA", (round(width * scale), round(height * scale)), rgba(caps.palette()[theme]["canvas"])
     )
     resources = output / theme / "resources"
     entries = yaml.safe_load((resources / "color-gloss-caps.yaml").read_text())
@@ -203,12 +197,12 @@ def preview(output, theme="dark", destination=None):
     }
     draw = ImageDraw.Draw(image)
     small = ImageFont.truetype("DejaVuSans.ttf", 13 * scale)
-    draw.text((15 * scale, 2 * scale), "ni hao", font=small, fill=rgba(caps.palette("a")[theme].get("chrome_ink", p["ink"])))
+    draw.text((15 * scale, 2 * scale), "ni hao", font=small, fill=rgba(caps.palette()[theme].get("chrome_ink", p["ink"])))
     draw.text(
         (15 * scale, 30 * scale),
         "1  ni hao     2  ni     3  hao",
         font=small,
-        fill=rgba(caps.palette("a")[theme].get("chrome_ink", p["ink"])),
+        fill=rgba(caps.palette()[theme].get("chrome_ink", p["ink"])),
     )
     frames = layout_frames(doc, width)
     with Image.open(resources / "color-gloss-caps.png") as atlas:
@@ -284,12 +278,7 @@ def preview(output, theme="dark", destination=None):
 def validate_package(archive):
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
-        assert names and names[0] in {
-            "color-gloss/",
-            "color-gloss-a/",
-            "color-gloss-b/",
-            "color-gloss-c/",
-        }, "invalid root"
+        assert names and names[0] == "color-gloss/", "invalid root"
         root = names[0].rstrip("/")
         assert bundle.infolist()[0].is_dir() and len(names) == len(
             set(names)
@@ -320,19 +309,9 @@ def validate_package(archive):
             if str(p) != "."
         }
         assert needed == directories, "missing or unexpected directory entries"
-        profile = json.loads(files["jsonnet/gloss-profile.json"])
-        assert profile in caps.PROFILES and root in {
-            "color-gloss",
-            "color-gloss-" + profile,
-        }, "profile mismatch"
-        assert (
-            json.loads(files["jsonnet/gloss-name.json"]) == root
-        ), "runtime name mismatch"
         config = yaml.safe_load(files["config.yaml"])
         assert config["name"] == root, "display name mismatch"
-        assert json.loads(files["jsonnet/color-palette.json"]) == caps.palette(
-            profile
-        ), "palette mismatch"
+        assert json.loads(files["jsonnet/color-palette.json"]) == caps.palette(), "palette mismatch"
         assert (
             files["jsonnet/overlay.libsonnet"]
             == (HERE / "overlay.libsonnet").read_bytes()
@@ -343,8 +322,6 @@ def validate_package(archive):
         ), "base overlay mismatch"
         extras = {
             "THIRD-PARTY-NOTICES.txt",
-            "jsonnet/gloss-profile.json",
-            "jsonnet/gloss-name.json",
             "jsonnet/color-rime-overlay.libsonnet",
             "COLOR-RIME-README.md",
         }
@@ -354,8 +331,8 @@ def validate_package(archive):
         ), "notice mismatch"
         for theme in ("light", "dark"):
             for stem, data in [
-                ("color-gloss-caps", caps.atlas_bytes(profile, theme)),
-                ("color-gloss-field", caps.background_bytes(profile, theme)),
+                ("color-gloss-caps", caps.atlas_bytes(theme)),
+                ("color-gloss-field", caps.background_bytes(theme)),
             ]:
                 for ext, expected in zip(("png", "yaml"), data):
                     rel = f"{theme}/resources/{stem}.{ext}"
@@ -388,7 +365,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--version")
-    parser.add_argument("--profile", choices=caps.PROFILES, default="a")
     parser.add_argument("--mode", choices=["source", "prerendered"], default="source")
     parser.add_argument("--package", type=Path)
     parser.add_argument("--previews", type=Path)
@@ -405,7 +381,7 @@ def main():
         ):
             parser.error("previews must be outside repository and assembled tree")
         previews.mkdir(parents=True, exist_ok=False)
-    output = assemble(args.output, args.version, args.profile, args.mode)
+    output = assemble(args.output, args.version, args.mode)
     if args.package:
         color.package(
             output, args.package, preview_fn=preview, validate_fn=validate_package
