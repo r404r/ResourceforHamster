@@ -51,6 +51,8 @@ def palette(profile):
             for _ in range(8)
         ],
         "background_insets": p["background_insets"],
+        "bold_groups": p["bold_groups"],
+        "bold_index": p["bold_index"],
     }
     return {theme: data for theme in ("light", "dark")}
 

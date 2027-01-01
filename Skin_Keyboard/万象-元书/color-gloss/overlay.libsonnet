@@ -25,6 +25,7 @@ local face(band, kind) = {
     local source = original.apply(prefix, theme, orientation, base);
     local t = targets[prefix + '_' + orientation];
     local p = palettes[theme];
+    local bolds = p.bold_groups[p.bold_index[prefix + '_' + orientation]];
     local keys = std.objectFields(t.keys);
     local notificationName(key, n) = if std.member(t.sharedNotifications, n) then bgName(key, n) else n;
     local refs(key, old) = if std.isString(old) then bgName(key, old)
@@ -39,8 +40,8 @@ local face(band, kind) = {
           } else {}) for key in keys }
     + { [notificationName(key, n)]: source[n] { backgroundStyle: refs(key, source[n].backgroundStyle) }
         for key in keys for n in t.keys[key].notifications }
-    + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink }
-         + (if std.member(['text', 'systemImage'], source[s].buttonStyleType) && std.objectHas(source[s], 'fontSize') && std.isNumber(source[s].fontSize) && source[s].fontSize >= 14 then { fontWeight: 'bold' } else {}) for s in t.foregrounds + t.ink }
+    + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink } for s in t.foregrounds + t.ink }
+    + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink, fontWeight: 'bold' } for s in bolds }
     + { [s]: source[s] {
           buttonStyleType: 'geometry', normalColor: p.canvas, highlightColor: p.canvas,
           normalImage:: null, highlightImage:: null,
