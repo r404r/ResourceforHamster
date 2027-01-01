@@ -1,51 +1,104 @@
 {
-  "tile": 64,
+  "tile": [
+    117,
+    132
+  ],
+  "scale": 3,
   "insets": {
-    "top": 18,
-    "bottom": 18,
-    "left": 14,
-    "right": 14
+    "top": 52,
+    "bottom": 60,
+    "left": 44,
+    "right": 44
+  },
+  "background_insets": {
+    "top": 0,
+    "bottom": 0,
+    "left": 0,
+    "right": 0
   },
   "shape": {
-    "radius": 8,
+    "radius": 25.75,
     "exponent": 3.2,
-    "margin": 3.0,
-    "depth": 3.4,
-    "pressed_depth": 1.1,
-    "pressed_shift": 1.6
+    "margin_x": 7,
+    "margin_y": 12,
+    "depth": 8.64,
+    "shadow_depth": 3.24,
+    "pressed_depth": 3,
+    "pressed_shift": 3
   },
   "lighting": {
-    "rim": 0.65,
-    "rim_width": 0.9,
-    "reflection": 0.085,
-    "reflection_center": [
-      8,
-      10
-    ],
-    "reflection_radius": 5,
-    "glow": 0.14,
-    "glow_radius": 1.6,
-    "pressed_scale": 0.76
+    "rim": 0.6,
+    "rim_width": 2.7,
+    "reflection": 11,
+    "reflection_diameter": 0.84,
+    "reflection_y": 0.43,
+    "glow": 0.36,
+    "glow_radius": 6.5,
+    "pressed_scale": 0.78,
+    "side_width": 0.055,
+    "shadow": "#020C17"
   },
-  "canvas": "#14151B",
-  "ink": "#FFFFFF",
+  "canvas": "#171719",
+  "ink": "#F9FDFE",
   "selected": "#333056",
   "pressed": "#292641",
   "background_size": [
     64,
     64
   ],
-  "hues_a": [
-    "#168CA6",
-    "#287DB7",
-    "#3C6FC4",
-    "#555CC4",
-    "#7152C3",
-    "#8650BC",
-    "#994EB8",
-    "#AC49A5"
+  "reference_stops": [
+    [
+      "#529FBE",
+      "#5CADCD",
+      "#6FB5D7"
+    ],
+    [
+      "#518AC7",
+      "#5C98D3",
+      "#6AA5DC"
+    ],
+    [
+      "#4C74C4",
+      "#5A83D2",
+      "#668BD0"
+    ],
+    [
+      "#6164C3",
+      "#7075D1",
+      "#7C81D4"
+    ],
+    [
+      "#7A59CA",
+      "#8E6BD2",
+      "#8F70D7"
+    ],
+    [
+      "#8C56C6",
+      "#9F68CE",
+      "#AC75D6"
+    ],
+    [
+      "#9A53B9",
+      "#AC63C4",
+      "#BA70CC"
+    ],
+    [
+      "#A651AA",
+      "#B85FB7",
+      "#C76DC2"
+    ],
+    [
+      "#4A77CD",
+      "#5D8AD1",
+      "#678DDA"
+    ],
+    [
+      "#AF5299",
+      "#BD5EA6",
+      "#C869B0"
+    ]
   ],
-  "hues_b": [
+  "rime_hues": [
     "#3FA7C4",
     "#4FA3D9",
     "#639CF1",
@@ -55,30 +108,259 @@
     "#EB6EC7",
     "#F36EA5"
   ],
-  "functional": "#386DB2",
-  "space": "#AB438D",
-  "brightness": 0.9,
-  "top_scale": 0.69,
-  "bottom_scale": 1.0,
   "profiles": {
     "a": {
-      "reflection": 1,
-      "glow": 1,
-      "brightness": 1
+      "minimum_contrast": 0
     },
     "b": {
-      "reflection": 1,
-      "glow": 1,
-      "brightness": 0.9
+      "minimum_contrast": 3
     },
     "c": {
-      "reflection": 2.2,
-      "glow": 1.8,
-      "brightness": 1
+      "minimum_contrast": 3
     }
   },
   "budget": {
-    "generated_png_bytes": 750000,
-    "generated_decoded_bytes": 4000000
+    "generated_png_bytes": 2000000,
+    "generated_decoded_bytes": 6000000
+  },
+  "preview": {
+    "width_pt": 390,
+    "scale": 3
+  },
+  "contrast_baseline": "WanxiangSkin main b5ccd72051c83a16c82144f079cade55f3b6fbb4; font/position snapshot",
+  "gradient_stop_positions": [
+    0.1,
+    0.5,
+    0.82
+  ],
+  "top_tint_scale": 0.97,
+  "wide_face_bias": -3,
+  "contrast_envelopes": {
+    "b0_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Q","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"q","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Q","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"q","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"(q)","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"(q)","targetScale":1}
+    ],
+    "b1_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"W","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"w","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"A","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"a","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"W","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"w","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"A","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"a","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"（w）","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"[a]","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"（w）","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"[a]","targetScale":1}
+    ],
+    "b2_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"E","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"e","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"R","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"r","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"S","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"s","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"E","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"e","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"R","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"r","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"S","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"s","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟮e⟯","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"儿","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"［s］","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟮e⟯","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"儿","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"［s］","targetScale":1}
+    ],
+    "b3_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"T","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"t","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"D","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"d","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"F","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"f","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Z","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"z","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"X","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"x","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"T","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"t","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"D","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"d","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"F","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"f","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Z","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"z","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"X","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"x","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟨t⟩","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〔d〕","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟦f⟧","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"{z}","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"｛x｝","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟨t⟩","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〔d〕","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟦f⟧","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"{z}","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"｛x｝","targetScale":1}
+    ],
+    "b4_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Y","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"y","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"G","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"g","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"C","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"c","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"G","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"g","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"C","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"c","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"Y","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"y","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟪y⟫","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"「g」","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"❲c❳","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"「g」","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"❲c❳","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⟪y⟫","targetScale":1}
+    ],
+    "b5_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"U","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"u","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"I","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"i","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"H","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"h","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"V","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"v","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"V","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"v","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"U","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"u","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"I","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"i","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"H","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"h","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〈u〉","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"『i』","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"#","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"❰v❱","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"❰v❱","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〈u〉","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"『i』","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"#","targetScale":1}
+    ],
+    "b6_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"O","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"o","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"J","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"j","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"K","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"k","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"B","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"b","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"N","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"n","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"O","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"o","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"J","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"j","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"K","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"k","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"B","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"b","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"N","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"n","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⦅o⦆","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"<j>","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"《k》","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"【b】","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"«n»","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⦅o⦆","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"<j>","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"《k》","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"【b】","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"«n»","targetScale":1}
+    ],
+    "b7_round": [
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"P","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"p","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"L","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"l","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"M","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"m","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"P","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"p","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"L","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"l","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"M","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"m","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⦇p⦈","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〈l〉","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"‹m›","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"⦇p⦈","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"〈l〉","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.54},"buttonStyleType":"text","text":"‹m›","targetScale":1}
+    ],
+    "b8_wide": [
+      {"fontSize":20,"center":{},"buttonStyleType":"systemImage","text":"","targetScale":0.7},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"Enter","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"Go","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"Search","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"Send","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"Done","targetScale":1},
+      {"fontSize":20,"center":{},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":15,"center":{},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":20,"center":{"y":0.5},"buttonStyleType":"text","text":",","targetScale":1},
+      {"fontSize":20,"center":{"y":0.3},"buttonStyleType":"text","text":".","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"1","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"2","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"3","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"4","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"5","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"6","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"7","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"8","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"9","targetScale":1},
+      {"fontSize":24,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"0","targetScale":1},
+      {"fontSize":17,"center":{},"buttonStyleType":"text","text":"返回","targetScale":1},
+      {"fontSize":17,"center":{},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":20,"center":{},"buttonStyleType":"text","text":".","targetScale":1},
+      {"fontSize":18,"center":{},"buttonStyleType":"text","text":"=","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"回车","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"前往","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"搜索","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"发送","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"完成","targetScale":1},
+      {"fontSize":20,"center":{"y":0.4},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"0","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"1","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"4","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"7","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"2","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"5","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"8","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"3","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"6","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"9","targetScale":1},
+      {"fontSize":18,"center":{"y":0.3},"buttonStyleType":"text","text":".","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":18,"center":{"x":0.62,"y":0.2},"buttonStyleType":"text","text":"，","targetScale":1},
+      {"fontSize":20,"center":{"x":0.6,"y":0.45},"buttonStyleType":"text","text":"。","targetScale":1},
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":"«««","targetScale":1},
+      {"fontSize":20,"center":{"x":0.5,"y":0.5},"buttonStyleType":"text","text":",","targetScale":1},
+      {"fontSize":18,"center":{"x":0.5,"y":0.3},"buttonStyleType":"text","text":".","targetScale":1}
+    ],
+    "b9_wide": [
+      {"fontSize":17,"center":{"x":0.5,"y":0.5},"buttonStyleType":"systemImage","text":"","targetScale":1},
+      {"fontSize":17,"center":{},"buttonStyleType":"systemImage","text":"","targetScale":1}
+    ]
   }
 }

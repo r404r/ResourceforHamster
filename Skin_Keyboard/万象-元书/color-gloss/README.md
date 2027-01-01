@@ -1,31 +1,38 @@
 # color-gloss
 
-独立旧 schema 皮肤；不透明彩色键帽与近黑背景，深浅外观共用一套深色资源。布局、动作、滑动、长按、通知、动画和触摸几何继承 WanxiangSkin。
+独立旧 schema 皮肤；布局、动作、通知、触摸区域与动画继承 WanxiangSkin。深浅外观均用 `#171719` 深底。第二轮按参考配色重建亮面键帽，主标签 `#F9FDFE` / bold；字号、位置、上下划角标位置与字重不变。
 
-| 档位 | 目录与显示名 | 配色 / 光泽 |
+| 档位 | 目录与显示名 | 配色和对比度 |
 |---|---|---|
-| A（默认） | color-gloss-a | 青、蓝、紫、粉；功能蓝、空格粉紫 |
-| B | color-gloss-b | color-rime 深色按列色相；同样的亮面效果 |
-| C | color-gloss-c | A 色相；圆形反光 2.2 倍、柔光 1.8 倍 |
+| A（默认） | color-gloss-a | 忠实参考配色；报告白字对比度，不为达标压暗 |
+| B | color-gloss-b | A 配色；只将主标签 / 图标覆盖区域不足 3:1 的色带加深 |
+| C | color-gloss-c | color-rime 色相，A 的亮度层次和光泽；同样保底 3:1 |
 
-正式目录名和显示名为 color-gloss，预编译资产 color-gloss_<version>.cskin，源码资产 color-gloss-src_<version>.cskin；默认 A 供首轮发布入口验证，最终选型待真机反馈。三种对照包互不覆盖。不应同时导入同名普通包与 -src 包。
+正式名 color-gloss；发布入口仍只新增 color-gloss 与 color-gloss-src 两资产，默认 A，最终选择待真机反馈。同名普通包与源码包只选一种。
 
 ```sh
-python3 Skin_Keyboard/万象-元书/color-gloss/assemble.py ../gloss/color-gloss --mode prerendered --version trial-1 --package ../color-gloss.cskin
-python3 Skin_Keyboard/万象-元书/color-gloss/assemble.py ../gloss-a/color-gloss-a --profile a --previews ../gloss-previews --package ../color-gloss-a-src.cskin
 python3 tools/skin-check/check_color_gloss.py ../gloss-check
 python3 -m unittest discover -s tools/skin-check -p test_color_gloss.py -v
 python3 tools/skin-check/check_gloss_regression.py ../gloss-regression --ref origin/main
+python3 Skin_Keyboard/万象-元书/color-gloss/assemble.py ../gloss/color-gloss --mode prerendered --version trial-2 --package ../color-gloss.cskin
+python3 Skin_Keyboard/万象-元书/color-gloss/compare_reference.py --reference ../reference.png --skin ../gloss-check/a/color-gloss-a --preview ../gloss-check/previews/color-gloss-a-dark.png --output ../gloss-comparison
 ```
 
-输出须为仓库外的新目录；依赖 tools/skin-check/requirements.txt 和 zip。运行检查器会生成 A/B/C 的预编译和源码包及合成预览，并记录 metrics.json。ZIP 使用 zip -r，第一项根目录，检查目录/显示名、所有父目录、CRC、import、上游源码和确定性生成资源；预编译与独立源码渲染全部 payload 字节一致。
+输出须在仓库外的新目录；依赖 tools/skin-check/requirements.txt、zip 和本地预览用 DejaVu 字体。生成器本身不依赖字体文件，不读取参考图或外部素材。比较工具只在左侧显示单独提供的参考图，不参与生成或打包；参考图及比较产物不入库。
 
-参数集中在 design.json：配色、渐变、轮廓、厚边、按下位移/深度、亮线、反光、柔光、九宫格和资源预算。脚本不读取参考图像素，也不依赖外部图像。保留全部字体、字号、字重与上下划角标位置，仅改为白色；不宣称复刻参考字体。
+参数集中在 design.json。117×132px 的原生三倍像素切片对应 39×44pt 的普通字母格；图片保护边距按像素记录，顶部 52、底部 60、左右 44。轮廓/落地阴影/柔光的 alpha 曲线完整处于保护区，逐列/行检查拉伸带，90×120px 窄图和 660×144px 宽图的四角字节不变。小于保护边距和的尺寸在本地预览中整图等比采样到目标框；设备压缩规则仍待真机验证。
 
-四边保护区为 top/bottom 18、left/right 14；轮廓半径 8，反光圆心 (8,10)、半径 5。normal / pressed 的四个圆角和反光完整留在保护区内，逐列/逐行验证拉伸带 alpha 与中心列/行完全一致。34×48 窄键及 220×48 空格键的四角保护区字节不变，30px 检查下限也大于 28px 水平保护边距总和。极窄/矮键尺寸小于保护边距总和时，预览采用整图缩放回退；设备具体压缩方式 Unverified。柔光烘焙在图片轮廓外的透明留白内，再受原背景样式 insets 约束；没有扩大 bounds 或触摸区域。按下图颜色加深、面下移、厚边变薄，保留原动画引用。
+普通字母用居中的大圆形反光，所有功能键、空格、集合键采用独立 wide 图片，内含横向光带；没有把圆反光拉成长椭圆来模拟宽键。圆图在超出设计字母宽度的屏幕/分体情况下仍可能变形，标 Unverified。提示气泡保留 geometry 并使用深色底，保证较大的提示字也清楚。没有增加触摸区域或越界绘制；柔光限制在图片与背景 bounds 内。
 
-对比度检查使用真实 PNG（含所有边缘、角、反光、按下态和多尺寸九宫格插值）source-over 实际深底后，计算保守 RGB 区间；覆盖配置发出的前景/背景及大小写、滑动、通知状态，键/图标 ≥3:1，候选文字/注释/序号 ≥4.5:1。资源预算仅是本皮肤预算。
+对比度使用实际 PNG source-over 实际底色。检查根据完整 em 高度、1.1em 保守字宽（窄标点 0.55em；SF 图标覆盖 1.6×1.2em）、原 center、图标 targetScale（缩小图标仍保守覆盖原 em）、2px 抗锯齿余量、通知文本（含 `[a]`）取样，覆盖普通 / 按下和七组宽高插值；逐像素计算，避免把不同像素的 RGB 极值拼成不存在的颜色。B/C 的调暗因子由原配置的主标签模型计算，按下图使用同一因子，避免按下反而变亮。模型保存在 design.json，可由当前 YAML 独立复核；配置变化后检查器仍按新配置重新计算，不以模型作为验收结果。
 
-预览读取真实布局/宽度并合成发出的图片，文字为示意；不模拟系统字体、全部角标、真实动画、iOS 圆角或全部屏幕尺寸，不是设备截图。
+A 只报告；B/C 的主标签/图标 ≥3:1，候选文字/注释/序号 ≥4.5:1。小角标独立报告，不宣称它们达 3:1；未能关联的样式按全部键帽像素保守报告。`key-contrast.json` 是逐标签/状态数据；metrics.json 是汇总和包 SHA256。字体 em 边界是保守模型，无法替代 iOS 字体栅格化与真机验证。
 
-已做到：不透明纵向渐变、亮边、厚边、按下态、列色、深底。近似：超椭圆连续曲率、静态凹面反光、留白柔光。做不到/不提供：实时反射、越界柔光保证、参考图的布局/字体。官方 v1 fileImage 文档：https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/styles/ ；资源保护边距的当前文档：https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v2/reference/ （旧 keys-reference/ 入口跳转至此，查询 2027-01-01）。这是 v2 的 FACT；迁用于 v1 是基于既有图片包与本地重采样验证的 INFERENCE，设备端仍待验证。未找到越界绘制保证，标 Unverified。旧包在新版客户端可能自动迁移，实际光泽、窄键和横屏/分体效果待真机验证。
+预览从渲染 YAML 读取 keyboardHeight、布局容器百分比、行数、Cell.width、bounds/alignment、前景字号和位置，以 390pt / 3x 合成。保留空格，不把第二行宽度归一化撑满；原生字母格 39×43.8pt。预览中的拉丁字体与 SF 图标近似不等于真机字形。比较图只统一键宽，不改变纵横比例：参考键帽高宽比 231/190，而原万象格子使本方案约为 108/103，二者高度仍有差异。
+
+能力依据：
+- 官方 [v1 styles](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/styles/)：fileImage、scaleToFill、text/systemImage 的 fontWeight。
+- 官方 [v1 structure](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/structure/)：rect 与 insets 是像素保护区域。
+- 官方旧仓 [图片处理说明](https://ihsiao.com/apps/hamster/docs/guides/keyboard_skins/)：像素/point 比较及建议三倍出图。将旧仓缩放行为用于元书 v1 仍为 INFERENCE；未找到越界绘制保证。
+
+已做到：参考中部配色、纵向渐变、亮边、厚底、阴影、大圆 / 宽键光带、较淡柔光、按下态。近似：静态凹面反光、超椭圆和 em 范围。待真机验证：图片单位、窄键压缩、横屏、Split、新客户端迁移和最终外观选择。
