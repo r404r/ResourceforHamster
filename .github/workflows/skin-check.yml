@@ -9,6 +9,7 @@ on:
       - 'Skin_Keyboard/万象-元书/color-box/**'
       - 'Skin_Keyboard/万象-元书/color-glass/**'
       - 'Skin_Keyboard/万象-元书/color-liquid/**'
+      - 'Skin_Keyboard/万象-元书/color-gloss/**'
       - 'tools/skin-check/**'
       - '.github/workflows/skin-check.yml'
       - '.github/workflows/cskin_release.yml'
@@ -19,6 +20,7 @@ on:
       - 'Skin_Keyboard/万象-元书/color-box/**'
       - 'Skin_Keyboard/万象-元书/color-glass/**'
       - 'Skin_Keyboard/万象-元书/color-liquid/**'
+      - 'Skin_Keyboard/万象-元书/color-gloss/**'
       - 'tools/skin-check/**'
       - '.github/workflows/skin-check.yml'
       - '.github/workflows/cskin_release.yml'
@@ -82,3 +84,9 @@ jobs:
 
       - name: Check color-liquid negative cases
         run: python3 -m unittest discover -s tools/skin-check -p test_color_liquid.py -v
+
+      - name: Check color-gloss optics, semantics, composite contrast and packages
+        run: python3 tools/skin-check/check_color_gloss.py "$RUNNER_TEMP/gloss-check" --baseline "$RUNNER_TEMP/render"
+
+      - name: Check color-gloss negative cases
+        run: python3 -m unittest discover -s tools/skin-check -p 'test_color_gloss*.py' -v
