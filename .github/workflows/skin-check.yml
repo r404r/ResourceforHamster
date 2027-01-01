@@ -82,8 +82,8 @@ jobs:
       - name: Check color-liquid optics, semantics, composite contrast and packages
         run: python3 tools/skin-check/check_color_liquid.py "$RUNNER_TEMP/liquid-check" --baseline "$RUNNER_TEMP/render"
 
-      - name: Check color-liquid negative cases
-        run: python3 -m unittest discover -s tools/skin-check -p test_color_liquid.py -v
+      - name: Check color-liquid negative cases and release paths
+        run: python3 -m unittest discover -s tools/skin-check -p 'test_color_liquid*.py' -v
 
       - name: Check color-gloss optics, semantics, composite contrast and packages
         run: python3 tools/skin-check/check_color_gloss.py "$RUNNER_TEMP/gloss-check" --baseline "$RUNNER_TEMP/render"

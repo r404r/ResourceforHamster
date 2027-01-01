@@ -151,6 +151,19 @@ class LiquidChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.assembly.assemble(self.output / 'invalid/color-liquid', profile='b')
 
+    def test_legacy_release_name_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'output name'):
+            check.assembly.assemble(self.output / 'legacy/color-liquid', profile='a')
+
+    def test_wrong_profile_name_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'output name'):
+            check.assembly.assemble(self.output / 'mismatch/color-liquid-c', profile='a')
+
+    def test_unused_inherited_files_absent(self):
+        with ZipFile(self.archive) as bundle:
+            self.assertFalse(any(n.endswith(('color-rime-overlay.libsonnet', 'COLOR-RIME-README.md'))
+                                 for n in bundle.namelist()))
+
 
 if __name__ == '__main__':
     unittest.main()
