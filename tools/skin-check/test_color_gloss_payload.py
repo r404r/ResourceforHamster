@@ -3,10 +3,24 @@ import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
-from check_gloss_payload import compare
+from check_gloss_payload import compare, compare_dark
 
 
 class FormalPayloadTests(unittest.TestCase):
+    def test_light_revision_keeps_entire_dark_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = [Path(tmp) / n for n in ['before.cskin', 'after.cskin']]
+            self.bundle(before, 'color-gloss')
+            self.bundle(after, 'color-gloss', {'light/keyboard.yaml': b'white ink',
+                                             'version.txt': b'v-final2'})
+            self.assertEqual(compare_dark(before, after)['identical_dark_files'], 2)
+            for changes in [{'dark/keyboard.yaml': b'changed'},
+                            {'dark/resources/caps.png': b'changed'},
+                            {'dark/resources/extra.png': b'new'}]:
+                self.bundle(after, 'color-gloss', changes)
+                with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                    compare_dark(before, after)
+
     def bundle(self, path, root, changes=None):
         payload = {'config.yaml': ('name: ' + root + '\n').encode(),
                    'version.txt': b'trial', 'README.md': b'instructions',

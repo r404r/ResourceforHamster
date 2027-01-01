@@ -196,7 +196,7 @@ class GlossTests(unittest.TestCase):
         self.assertEqual(themes["dark"]["canvas"], "#171719")
         self.assertEqual(themes["light"]["canvas"], "#D0D3DA")
         self.assertEqual(themes["light"]["chrome_ink"], "#000000")
-        self.assertEqual(themes["light"]["ink"], "#000000")
+        self.assertEqual(themes["light"]["ink"], "#F9FDFE")
         self.assertEqual(themes["dark"]["ink"], "#F9FDFE")
         self.assertEqual(assembly.caps.band("spaceButton", 0), 9)
         self.assertEqual(assembly.caps.band("shiftButton", 4), 8)
@@ -333,7 +333,7 @@ class ThemeDiagnosticsTests(unittest.TestCase):
         self.assertEqual(sizes["key"], {(189, 112)})
         self.assertEqual(key_sizes({"keyboardLayout": []}, 844), {})
 
-    def test_light_main_is_strict_and_dark_main_only_reports(self):
+    def test_main_only_reports_in_both_themes(self):
         from unittest.mock import patch
         import check_color_gloss as checker
 
@@ -346,8 +346,8 @@ class ThemeDiagnosticsTests(unittest.TestCase):
         with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {})), patch.object(checker, "REPORT_ONLY_CONTRAST", False):
             result = checker.check_contrast(doc, target, Path("unused"), "dark")
             self.assertLess(result["key"]["minimum"], 3)
-            with self.assertRaisesRegex(AssertionError, "composited contrast"):
-                checker.check_contrast(doc, target, Path("unused"), "light")
+            result = checker.check_contrast(doc, target, Path("unused"), "light")
+            self.assertLess(result["key"]["minimum"], 3)
 
     def test_diagnostic_mode_records_failure_and_strict_mode_rejects_it(self):
         from unittest.mock import patch
@@ -368,6 +368,22 @@ class ThemeDiagnosticsTests(unittest.TestCase):
                 self.assertLess(result["candidate"]["minimum"], 4.5)
                 self.assertTrue(checker.CONTRAST_FAILURES)
 
+    def test_standalone_key_notification_does_not_become_toolbar(self):
+        from unittest.mock import patch
+        import check_color_gloss as checker
+
+        doc = {"keyboardLayout": [], "keyboardHeight": 205,
+               "notice": {"foregroundStyle": "fg", "backgroundStyle": "face"},
+               "fg": {"buttonStyleType": "text", "fontSize": 20,
+                      "text": "Search", "normalColor": "#F9FDFE"},
+               "face": {"buttonStyleType": "fileImage", "normalImage": {
+                   "file": "color-gloss-caps", "image": "cap"}}}
+        with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {})), \
+             patch.object(checker, "label_surface", return_value=[((0.7,) * 3, (0.7,) * 3)]):
+            result = checker.check_contrast(doc, {"foregrounds": ["fg"], "ink": []}, Path("unused"), "light")
+            self.assertLess(result["key"]["minimum"], 3)
+            self.assertEqual(result["toolbar"]["count"], 0)
+
 
 class DarkInkTests(unittest.TestCase):
     def test_surface_extrema_reject_black_ink_over_a_dark_pixel(self):
@@ -384,29 +400,28 @@ class DarkInkTests(unittest.TestCase):
             self.assertEqual(min(contrast_bounds("#FFFFFF", *p) for p in surfaces), 1)
         checker.full_surface.cache_clear()
 
-    def test_black_ink_survives_pressed_cap_resampling(self):
+    def test_light_caps_keep_original_pressed_and_sidewall_pixels(self):
         c = assembly.caps
-        tile = c.keycap(8, True, "wide", "light")
-        image = c.nine_slice(tile, c.INSETS, (90, 120))
-        canvas = c.rgb(c.DESIGN["light"]["canvas"])
-        ratios = []
-        for r, g, b, alpha in set(image.get_flattened_data()):
-            color = [v * alpha / 255 + bg * (1 - alpha / 255)
-                     for v, bg in zip((r, g, b), canvas)]
-            ratios.append((c.luminance(color) + 0.05) / 0.05)
-        self.assertGreaterEqual(min(ratios), 3)
+        for band in range(10):
+            for pressed in (False, True):
+                for kind in c.KINDS:
+                    self.assertEqual(c.keycap(band, pressed, kind, "light").tobytes(),
+                                     c.raw_keycap(band, pressed, kind, "light").tobytes())
 
-    def test_light_ink_adaptation_keeps_alpha_and_bright_face_pixels(self):
-        c = assembly.caps
-        bright = (96, 174, 205, 255)
-        self.assertEqual(c.light_ink_pixel(bright), bright)
-        self.assertEqual(c.light_ink_pixel((0, 0, 0, 0)), (0, 0, 0, 0))
-        for alpha in (0, 50, 128, 230, 255):
-            pixel = c.light_ink_pixel((25, 43, 62, alpha))
-            self.assertEqual(pixel[3], alpha)
-            canvas = c.rgb(c.DESIGN["light"]["canvas"])
-            color = [v * alpha / 255 + b * (1 - alpha / 255) for v, b in zip(pixel, canvas)]
-            self.assertGreaterEqual((c.luminance(color) + 0.05) / 0.05, 3.2)
+
+class CoverageTests(unittest.TestCase):
+    def test_box_excess_uses_contour_and_reports_pixels(self):
+        from PIL import Image, ImageDraw
+        from gloss_label_coverage import coverage
+
+        image = Image.new("RGBA", (20, 20))
+        ImageDraw.Draw(image).rectangle((4, 5, 15, 14), fill=(50, 80, 100, 255))
+        self.assertIsNone(coverage(image, (5, 6, 15, 14)))
+        result = coverage(image, (2, 3, 18, 17))
+        self.assertEqual(result["excess_px"], dict(left=2, right=2, top=2, bottom=2))
+        self.assertEqual(result["outside_opaque_pixels"], 16 * 14 - 12 * 10)
+        image.putpixel((5, 6), (50, 80, 100, 254))
+        self.assertEqual(coverage(image, (5, 6, 15, 14))["outside_opaque_pixels"], 1)
 
 
 if __name__ == "__main__":

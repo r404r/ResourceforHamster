@@ -29,6 +29,8 @@ local face(band, kind, suffix) = {
     local keys = std.objectFields(t.keys);
     local suffix = if orientation == 'landscape' then '_landscape' else '';
     local light = theme == 'light';
+    local chromeInk = if light then p.chrome_ink else p.ink;
+    local foregrounds = if light then p.foreground_sets[prefix + '_' + orientation] else [];
     local notificationName(key, n) = if std.member(t.sharedNotifications, n) then bgName(key, n) else n;
     local refs(key, old) = if std.isString(old) then bgName(key, old)
                           else [c { styleName: bgName(key, c.styleName) } for c in old];
@@ -42,9 +44,10 @@ local face(band, kind, suffix) = {
           } else {}) for key in keys }
     + { [notificationName(key, n)]: source[n] { backgroundStyle: refs(key, source[n].backgroundStyle) }
         for key in keys for n in t.keys[key].notifications }
-    + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink } for s in t.foregrounds + t.ink }
-    + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink, fontWeight: 'bold' } for s in bolds }
-    + (if light && std.objectHas(source, 'preeditForegroundStyle') then { preeditForegroundStyle+: { normalColor: p.ink, highlightColor: p.ink } } else {})
+    + (if light then { [s]: source[s] + group.patch for group in foregrounds for s in group.names }
+       else { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink } for s in t.foregrounds + t.ink }
+         + { [s]: source[s] { normalColor: p.ink, highlightColor: p.ink, fontWeight: 'bold' } for s in bolds })
+    + (if light && std.objectHas(source, 'preeditForegroundStyle') then { preeditForegroundStyle+: { normalColor: chromeInk, highlightColor: chromeInk } } else {})
     + { [s]: source[s] {
           buttonStyleType: 'geometry', normalColor: p.canvas, highlightColor: p.canvas,
           normalImage:: null, highlightImage:: null,
@@ -54,7 +57,7 @@ local face(band, kind, suffix) = {
              && !(std.objectHas(source[s], 'buttonStyleType') && std.member(['text', 'systemImage', 'assetImage', 'fileImage'], source[s].buttonStyleType)) then p.canvas
           else if field == 'preferredBackgroundColor' then p.candidate.selected
           else if field == 'highlightBackgroundColor' then p.candidate.pressed
-          else p.ink
+          else if light && s != 'cn2enButtonForegroundStyle' && s != 'en2cnButtonForegroundStyle' then chromeInk else p.ink
         for field in t.directColors[s] } for s in std.objectFields(t.directColors) }
     + (if std.objectHas(source, 'toolbarStyle') && std.objectHas(source, 'toolbarBackgroundStyle') then { toolbarStyle: source.toolbarStyle { backgroundStyle: 'toolbarBackgroundStyle' } } else {})
     + (if std.objectHas(source, 'preeditStyle') && std.objectHas(source, 'toolbarBackgroundStyle') then { preeditStyle: source.preeditStyle { backgroundStyle: 'toolbarBackgroundStyle' } } else {})

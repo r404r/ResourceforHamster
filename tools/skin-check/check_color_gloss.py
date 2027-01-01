@@ -16,6 +16,7 @@ from PIL import Image
 from check_color_rime import load, nonvisual, notification_owners, background_styles
 from color_contrast import rgba, over, luminance, style_names
 from gloss_layout import key_sizes
+from gloss_label_coverage import coverage
 from semantic_keys import semantics, compare, all_cells
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +28,7 @@ assembly = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assembly)
 CONTRAST_REPORT = {}
 CONTRAST_FAILURES = {}
+LABEL_OVERFLOWS = []
 REPORT_ONLY_CONTRAST = False
 
 FACE_FIELDS = {
@@ -343,7 +345,15 @@ def label_surface(skin_path, theme, image_name, fg_json, sizes_json="null"):
     return [(darkest, darkest), (brightest, brightest)]
 
 
-def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
+@lru_cache(maxsize=32768)
+def label_coverage(skin_path, image_name, fg_json, size):
+    tile = asset_bounds(skin_path, "light")[2][image_name]
+    insets = assembly.caps.DESIGN["landscape_insets"] if image_name.endswith("_landscape") else assembly.caps.INSETS
+    image = assembly.nine_slice(tile, insets, size)
+    return coverage(image, assembly.caps.glyph_box(json.loads(fg_json), size))
+
+
+def check_contrast(doc, target, skin, theme, landscape=False, ipad=False, configuration=None):
     low, high, cap_tiles = asset_bounds(str(skin), theme)
     minimum = dict.fromkeys(("key", "candidate", "toolbar", "hint"), float("inf"))
     counts = dict.fromkeys(minimum, 0)
@@ -351,7 +361,7 @@ def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
     def require(group, ink, surfaces, label):
         ratio = min(contrast_bounds(ink, *pair) for pair in surfaces)
         threshold = 4.5 if group == "candidate" else 3
-        if group != "hint" and (group == "candidate" or theme == "light"):
+        if group == "candidate" or (group == "toolbar" and theme == "light"):
             if ratio < threshold:
                 CONTRAST_FAILURES[label] = {"ratio": ratio, "required": threshold}
                 assert REPORT_ONLY_CONTRAST, f"{label}: composited contrast {ratio:.3f} < {threshold}"
@@ -369,6 +379,19 @@ def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
         if node.get("buttonStyleType") == "fileImage":
             desc = node.get(field, node.get("normalImage"))
             if desc["file"] == "color-gloss-caps":
+                if theme == "light" and configuration is not None and ink.upper() == "#F9FDFE":
+                    sizes = current_sizes or (assembly.caps.LANDSCAPE_SIZES if landscape else assembly.caps.CHECK_SIZES)
+                    for size in sizes:
+                        result = label_coverage(str(skin), desc["image"], geometry_json(fg), tuple(size))
+                        if result:
+                            LABEL_OVERFLOWS.append({
+                                "configuration": configuration, "key": owner, "branch": name, "foreground": fg_name,
+                                "text": fg.get("text", fg.get("systemImageName", "")),
+                                "font_size_pt": fg.get("fontSize", 16),
+                                "state": "pressed" if pressed else "normal", "image": desc["image"],
+                                "size_px": list(size),
+                                "size_source": "layout" if current_sizes else "fallback-envelope", **result,
+                            })
                 return (
                     label_surface(str(skin), theme, desc["image"], geometry_json(fg), json.dumps(current_sizes) if theme == "light" or landscape else "null")
                     if main_foreground(fg)
@@ -452,6 +475,7 @@ def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
             ref for state in states for ref in style_names(state.get("backgroundStyle"))
         }
         for fg in sorted(fgs):
+            fg_name = fg
             if fg not in doc:
                 continue
             seen.add(fg)
@@ -463,7 +487,7 @@ def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
                         owner = bg.split("_", 2)[1] if bg and bg.startswith("colorRime_") else name
                         current_sizes = sorted(actual_sizes.get(owner, [])) or None
                         group = (
-                            ("key" if name in keyboard else "toolbar")
+                            ("key" if name in keyboard or (bg and doc[bg].get("normalImage", {}).get("file") == "color-gloss-caps") else "toolbar")
                             if main_foreground(doc[fg])
                             else "hint"
                         )
@@ -492,6 +516,7 @@ def check_contrast(doc, target, skin, theme, landscape=False, ipad=False):
 def check(baseline, rendered, skin):
     CONTRAST_REPORT.clear()
     CONTRAST_FAILURES.clear()
+    LABEL_OVERFLOWS.clear()
     targets = json.loads((SOURCE.parent / "color-rime/targets.json").read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob("*.yaml")}
     assert before == {
@@ -515,7 +540,7 @@ def check(baseline, rendered, skin):
         dimensions[str(rel)] = {k: sorted(v) for k, v in key_sizes(new, width).items()}
         branches += check_document(old, new, targets[rel.stem], rel.stem.endswith("_landscape"))
         for group, result in check_contrast(
-            new, targets[rel.stem], skin, rel.parts[0], rel.stem.endswith("_landscape"), rel.stem.startswith("ipad_")
+            new, targets[rel.stem], skin, rel.parts[0], rel.stem.endswith("_landscape"), rel.stem.startswith("ipad_"), str(rel)
         ).items():
             totals[group]["minimum"] = min(totals[group]["minimum"], result["minimum"])
             totals[group]["count"] += result["count"]
@@ -531,6 +556,8 @@ def check(baseline, rendered, skin):
     )
     (rendered.parent / "key-sizes.json").write_text(json.dumps(dimensions, indent=2) + "\n")
     (rendered.parent / "contrast-failures.json").write_text(json.dumps(CONTRAST_FAILURES, indent=2) + "\n")
+    (rendered.parent / "label-overflows.json").write_text(json.dumps(LABEL_OVERFLOWS, indent=2, ensure_ascii=False) + "\n")
+    totals["label_overflows"] = len(LABEL_OVERFLOWS)
     totals["contrast_failures"] = len(CONTRAST_FAILURES)
     totals["by_theme"] = by_theme
     return totals
@@ -540,6 +567,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--version", default="v-final")
     parser.add_argument("--report-only-contrast", action="store_true",
                         help="Build diagnostic previews and record failures; does not certify contrast")
     args = parser.parse_args()
@@ -566,7 +594,7 @@ def main():
         load(p)["name"] for p in (REPO / "Skin_Keyboard").rglob("config.yaml")
     } | reserved
     name = "color-gloss"
-    skin = assembly.assemble(out / name, "v-final")
+    skin = assembly.assemble(out / name, args.version)
     assert (
         skin.name == load(skin / "config.yaml")["name"] == name
     ), "comparison identity"
@@ -604,7 +632,7 @@ def main():
         if not n.startswith("jsonnet/")
     } | pre.tree_files(rendered)
     ready = assembly.assemble(
-        out / "precompiled" / name, "v-final", "prerendered"
+        out / "precompiled" / name, args.version, "prerendered"
     )
     archive = out / (name + ".cskin")
     assembly.color.package(ready, archive)

@@ -31,6 +31,26 @@ def kind(key):
     return "round" if len(key) == 7 and key[1:] == "Button" else "wide"
 
 
+def foreground_sets(target, bolds):
+    light = DESIGN["light"]
+    groups = {}
+    chrome = set(target["ink"])
+    bolds = set(bolds)
+    for name in target["foregrounds"] + target["ink"]:
+        if "HintForeground" in name:
+            colors = (light["popup_ink"], light["popup_ink"])
+        elif "HintSymbolsForeground" in name:
+            colors = (light["popup_ink"], light["ink"])
+        elif name in chrome:
+            colors = (light["chrome_ink"], light["chrome_ink"])
+        else:
+            colors = (light["ink"], light["ink"])
+        groups.setdefault((*colors, name in bolds), []).append(name)
+    return [{"patch": {"normalColor": normal, "highlightColor": highlight}
+                     | ({"fontWeight": "bold"} if bold else {}), "names": names}
+            for (normal, highlight, bold), names in groups.items()]
+
+
 def palette():
     p = DESIGN
     color = p["reference_stops"][8][1]
@@ -50,10 +70,14 @@ def palette():
         "bold_groups": p["bold_groups"],
         "bold_index": p["bold_index"],
     }
+    targets = json.loads((HERE.parent / "color-rime/targets.json").read_text())
     light = data | {
         "canvas": p["light"]["canvas"],
         "ink": p["light"]["ink"],
         "chrome_ink": p["light"]["chrome_ink"],
+        "popup_ink": p["light"]["popup_ink"],
+        "foreground_sets": {name: foreground_sets(t, p["bold_groups"][p["bold_index"][name]])
+                            for name, t in targets.items()},
         "candidate": {"text": p["light"]["chrome_ink"],
                       "selected": p["light"]["selected"],
                       "pressed": p["light"]["pressed"]},
@@ -256,37 +280,9 @@ def luminance(color):
                for w, v in zip((0.2126, 0.7152, 0.0722), values))
 
 
-@lru_cache(maxsize=65536)
-def light_ink_pixel(pixel):
-    """Lift only dark pressed/sidewall pixels; retain every original alpha value."""
-    *color, alpha = pixel
-    canvas = rgb(DESIGN["light"]["canvas"])
-    threshold = DESIGN["light"]["minimum_ink_contrast"]
-
-    def valid(values):
-        composite = [c * alpha / 255 + bg * (1 - alpha / 255)
-                     for c, bg in zip(values, canvas)]
-        return (luminance(composite) + 0.05) / 0.05 >= threshold
-
-    if valid(color):
-        return pixel
-    low, high = 0.0, 1.0
-    for _ in range(12):
-        factor = (low + high) / 2
-        lifted = [round(c + (255 - c) * factor) for c in color]
-        if valid(lifted):
-            high = factor
-        else:
-            low = factor
-    return tuple(round(c + (255 - c) * high) for c in color) + (alpha,)
-
-
 @lru_cache(maxsize=120)
 def keycap(index, pressed=False, kind="round", theme="dark"):
-    result = raw_keycap(index, pressed, kind, theme)
-    if theme == "light":
-        result.putdata([light_ink_pixel(pixel) for pixel in result.get_flattened_data()])
-    return result
+    return raw_keycap(index, pressed, kind, theme)
 
 
 def png(image):

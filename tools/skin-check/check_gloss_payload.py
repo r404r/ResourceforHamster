@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the formal skin with the selected color-gloss-a comparison archive."""
+"""Compare formal skin payloads, including a strict dark-only revision check."""
 import argparse
 import hashlib
 import json
@@ -7,6 +7,20 @@ from pathlib import Path
 
 import yaml
 from check_liquid_payload import files
+
+
+def compare_dark(baseline, formal):
+    before = files(baseline, 'color-gloss')
+    after = files(formal, 'color-gloss')
+    old_dark = {p: b for p, b in before.items() if p.startswith('dark/')}
+    new_dark = {p: b for p, b in after.items() if p.startswith('dark/')}
+    assert old_dark and old_dark.keys() == new_dark.keys(), 'dark file set changed'
+    changed = [p for p in old_dark if old_dark[p] != new_dark[p]]
+    assert not changed, 'dark appearance changed: ' + str(changed)
+    result = {'skin': 'color-gloss', 'identical_dark_files': len(old_dark),
+              'byte_differences': 0}
+    print(json.dumps(result))
+    return result
 
 
 def compare(baseline, formal):
@@ -36,8 +50,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('formal', type=Path)
+    parser.add_argument('--dark-only', action='store_true')
     args = parser.parse_args()
-    compare(args.baseline, args.formal)
+    (compare_dark if args.dark_only else compare)(args.baseline, args.formal)
 
 
 if __name__ == '__main__':
