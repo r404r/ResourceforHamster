@@ -18,7 +18,7 @@ class LiquidChecks(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='liquid-tests-')
         cls.output = Path(cls.temp.name)
-        cls.skin = check.assembly.assemble(cls.output / 'source/color-liquid-a', 'test', 'a')
+        cls.skin = check.assembly.assemble(cls.output / 'source/color-liquid', 'test')
         cls.old = cls.document(check.SOURCE / 'jsonnet')
         cls.new = cls.document(cls.skin / 'jsonnet')
         cls.target = json.loads((check.SOURCE.parent / 'color-rime/targets.json').read_text())['pinyin_26_portrait']
@@ -111,7 +111,7 @@ class LiquidChecks(unittest.TestCase):
 
     def test_mismatched_display_name_rejected(self):
         def mutate(entries):
-            return [(info, data.replace(b'name: color-liquid-a', b'name: color-liquid-c') if info.filename.endswith('/config.yaml') else data) for info, data in entries]
+            return [(info, data.replace(b'name: color-liquid', b'name: invalid') if info.filename.endswith('/config.yaml') else data) for info, data in entries]
         self.archive_mutation(mutate)
 
     def test_mutated_asset_rejected(self):
@@ -127,37 +127,37 @@ class LiquidChecks(unittest.TestCase):
             return [(info, data + b'\nimport "missing.jsonnet"' if info.filename.endswith('jsonnet/main.jsonnet') else data) for info, data in entries]
         self.archive_mutation(mutate)
 
-    def test_profile_mismatch_rejected(self):
-        self.archive_mutation(lambda entries: [(i, b'"c"' if i.filename.endswith('liquid-profile.json') else d) for i, d in entries])
+    def test_runtime_name_mismatch_rejected(self):
+        self.archive_mutation(lambda entries: [(i, b'"invalid"' if i.filename.endswith('liquid-name.json') else d) for i, d in entries])
 
     def test_assets_deterministic(self):
         caps = check.assembly.caps
-        first = caps.atlas_bytes('a', 'light')
+        first = caps.atlas_bytes('light')
         caps.atlas_bytes.cache_clear()
-        self.assertEqual(first, caps.atlas_bytes('a', 'light'))
-        first = caps.background_bytes('c', 'dark')
+        self.assertEqual(first, caps.atlas_bytes('light'))
+        first = caps.background_bytes('dark')
         caps.background_bytes.cache_clear()
-        self.assertEqual(first, caps.background_bytes('c', 'dark'))
+        self.assertEqual(first, caps.background_bytes('dark'))
 
     def test_in_repo_output_rejected(self):
         with self.assertRaises(ValueError):
-            check.assembly.assemble(check.REPO / 'color-liquid', profile='a')
+            check.assembly.assemble(check.REPO / 'color-liquid')
 
     def test_collision_rejected(self):
         with self.assertRaises(FileExistsError):
-            check.assembly.assemble(self.skin, profile='a')
+            check.assembly.assemble(self.skin)
 
-    def test_invalid_profile_rejected(self):
+    def test_invalid_mode_rejected(self):
         with self.assertRaises(ValueError):
-            check.assembly.assemble(self.output / 'invalid/color-liquid', profile='b')
+            check.assembly.assemble(self.output / 'invalid/color-liquid', mode='invalid')
 
-    def test_legacy_release_name_rejected(self):
+    def test_wrong_output_name_rejected(self):
         with self.assertRaisesRegex(ValueError, 'output name'):
-            check.assembly.assemble(self.output / 'legacy/color-liquid', profile='a')
+            check.assembly.assemble(self.output / 'wrong/invalid')
 
-    def test_wrong_profile_name_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'output name'):
-            check.assembly.assemble(self.output / 'mismatch/color-liquid-c', profile='a')
+    def test_source_has_no_profile_selector(self):
+        self.assertFalse((self.skin / 'jsonnet/liquid-profile.json').exists())
+        self.assertFalse(hasattr(check.assembly.caps, 'PROFILES'))
 
     def test_unused_inherited_files_absent(self):
         with ZipFile(self.archive) as bundle:

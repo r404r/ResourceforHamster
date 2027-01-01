@@ -8,13 +8,11 @@
   "light": {
     "ink": "#101820F0", "canvas": "#D8DFE6", "selected": "#C0CDDB", "pressed": "#B4C4D6",
     "fill": [255, 255, 255], "alpha": 0.46, "pressed_alpha": 0.54, "rim_alpha": 0.68,
-    "neutral_fields": [[194, 204, 216], [229, 231, 235], [205, 215, 225]],
-    "flow_fields": [[164, 202, 210], [215, 192, 220], [192, 212, 230]]
+    "neutral_fields": [[194, 204, 216], [229, 231, 235], [205, 215, 225]]
   },
   "dark": {
     "ink": "#FFFFFFF5", "canvas": "#242A36", "selected": "#354256", "pressed": "#40516A",
     "fill": [112, 118, 134], "alpha": 0.24, "pressed_alpha": 0.34, "rim_alpha": 0.28,
-    "neutral_fields": [[43, 51, 64], [53, 57, 69], [39, 47, 61]],
-    "flow_fields": [[35, 67, 77], [66, 45, 76], [37, 57, 83]]
+    "neutral_fields": [[43, 51, 64], [53, 57, 69], [39, 47, 61]]
   }
 }

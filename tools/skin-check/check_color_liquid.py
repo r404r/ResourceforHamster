@@ -199,7 +199,7 @@ def check_contrast(doc, target, skin, theme):
     return {k: {'minimum': minimum[k], 'count': counts[k]} for k in minimum}
 
 
-def check(baseline, rendered, skin, profile):
+def check(baseline, rendered, skin):
     targets = json.loads((SOURCE.parent / 'color-rime/targets.json').read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob('*.yaml')}
     assert before == {p.relative_to(rendered) for p in rendered.rglob('*.yaml')}, 'config set changed'
@@ -214,7 +214,7 @@ def check(baseline, rendered, skin, profile):
         for group, result in check_contrast(new, targets[rel.stem], skin, rel.parts[0]).items():
             totals[group]['minimum'] = min(totals[group]['minimum'], result['minimum'])
             totals[group]['count'] += result['count']
-    print(f'{profile}: {len(before)-1} configs; semantic/nonvisual/touch differences 0; {branches} key/notification branches')
+    print(f'color-liquid: {len(before)-1} configs; semantic/nonvisual/touch differences 0; {branches} key/notification branches')
     print('composited contrast: ' + json.dumps(totals))
     return totals
 
@@ -232,47 +232,46 @@ def main():
         subprocess.run([sys.executable, str(HERE / 'render.py'), str(SOURCE / 'jsonnet'), str(baseline)], check=True)
     reserved = {p.parent.name for p in (REPO / 'Skin_Keyboard').rglob('config.yaml')} | {'color-rime', 'color-box', 'color-glass-tinted', 'color-glass-neutral'}
     displays = {load(p)['name'] for p in (REPO / 'Skin_Keyboard').rglob('config.yaml')} | reserved
-    for profile in assembly.caps.PROFILES:
-        name = 'color-liquid-' + profile
-        skin = assembly.assemble(out / profile / name, 'check', profile)
-        assert skin.name == load(skin / 'config.yaml')['name'] == name, 'release identity'
-        assert name not in reserved and name not in displays, 'skin name collision'
-        reserved.add(name)
-        displays.add(name)
-        rendered = out / profile / 'render'
-        started = time.perf_counter()
-        subprocess.run([sys.executable, str(HERE / 'render.py'), str(skin / 'jsonnet'), str(rendered)], check=True)
-        elapsed = time.perf_counter() - started
-        totals = check(baseline, rendered, skin, profile)
-        source_zip = out / (name + '-src.cskin')
-        assembly.color.package(skin, source_zip, preview_fn=assembly.preview, validate_fn=assembly.validate_package)
-        previews = out / 'previews'
-        previews.mkdir(exist_ok=True)
-        for theme in ('light', 'dark'):
-            assembly.preview(skin, theme, previews / (name + '-' + theme + '.png'))
-        pre = assembly.color.precompiled
-        expected = {n: b for n, b in pre.tree_files(skin).items() if not n.startswith('jsonnet/')} | pre.tree_files(rendered)
-        ready = assembly.assemble(out / profile / 'precompiled' / name, 'check', profile, 'prerendered')
-        archive = out / (name + '.cskin')
-        assembly.color.package(ready, archive)
-        pre.validate_package(archive, expected, name)
-        generated = [p for p in skin.rglob('resources/color-liquid*.png')]
-        png_bytes = sum(p.stat().st_size for p in generated)
-        decoded_bytes = 0
-        for p in generated:
-            with Image.open(p) as image:
-                decoded_bytes += image.width * image.height * 4
-        assert png_bytes <= assembly.caps.DESIGN['budget']['generated_png_bytes'], 'PNG budget'
-        assert decoded_bytes <= assembly.caps.DESIGN['budget']['generated_decoded_bytes'], 'decoded budget'
-        metrics = {'profile': profile, 'render_seconds': round(elapsed, 3), 'contrast': totals,
-                   'source_package_bytes': source_zip.stat().st_size, 'prerendered_package_bytes': archive.stat().st_size,
-                   'package_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
-                   'generated_images': len(generated), 'generated_png_bytes': png_bytes, 'generated_decoded_bytes': decoded_bytes,
-                   'all_images': len(list(skin.rglob('resources/*.png'))),
-                   'all_images_bytes': sum(p.stat().st_size for p in skin.rglob('resources/*.png')),
-                   'precompiled_byte_differences': 0}
-        (out / profile / 'metrics.json').write_text(json.dumps(metrics, indent=2) + '\n')
-        print(json.dumps(metrics))
+    name = 'color-liquid'
+    skin = assembly.assemble(out / 'source' / name, 'check')
+    assert skin.name == load(skin / 'config.yaml')['name'] == name, 'release identity'
+    assert name not in reserved and name not in displays, 'skin name collision'
+    reserved.add(name)
+    displays.add(name)
+    rendered = out / name / 'render'
+    started = time.perf_counter()
+    subprocess.run([sys.executable, str(HERE / 'render.py'), str(skin / 'jsonnet'), str(rendered)], check=True)
+    elapsed = time.perf_counter() - started
+    totals = check(baseline, rendered, skin)
+    source_zip = out / (name + '-src.cskin')
+    assembly.color.package(skin, source_zip, preview_fn=assembly.preview, validate_fn=assembly.validate_package)
+    previews = out / 'previews'
+    previews.mkdir(exist_ok=True)
+    for theme in ('light', 'dark'):
+        assembly.preview(skin, theme, previews / (name + '-' + theme + '.png'))
+    pre = assembly.color.precompiled
+    expected = {n: b for n, b in pre.tree_files(skin).items() if not n.startswith('jsonnet/')} | pre.tree_files(rendered)
+    ready = assembly.assemble(out / name / 'precompiled' / name, 'check', 'prerendered')
+    archive = out / (name + '.cskin')
+    assembly.color.package(ready, archive)
+    pre.validate_package(archive, expected, name)
+    generated = [p for p in skin.rglob('resources/color-liquid*.png')]
+    png_bytes = sum(p.stat().st_size for p in generated)
+    decoded_bytes = 0
+    for p in generated:
+        with Image.open(p) as image:
+            decoded_bytes += image.width * image.height * 4
+    assert png_bytes <= assembly.caps.DESIGN['budget']['generated_png_bytes'], 'PNG budget'
+    assert decoded_bytes <= assembly.caps.DESIGN['budget']['generated_decoded_bytes'], 'decoded budget'
+    metrics = {'skin': name, 'render_seconds': round(elapsed, 3), 'contrast': totals,
+               'source_package_bytes': source_zip.stat().st_size, 'prerendered_package_bytes': archive.stat().st_size,
+               'package_sha256': hashlib.sha256(archive.read_bytes()).hexdigest(),
+               'generated_images': len(generated), 'generated_png_bytes': png_bytes, 'generated_decoded_bytes': decoded_bytes,
+               'all_images': len(list(skin.rglob('resources/*.png'))),
+               'all_images_bytes': sum(p.stat().st_size for p in skin.rglob('resources/*.png')),
+               'precompiled_byte_differences': 0}
+    (out / name / 'metrics.json').write_text(json.dumps(metrics, indent=2) + '\n')
+    print(json.dumps(metrics))
 
 
 if __name__ == '__main__':

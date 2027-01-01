@@ -28,19 +28,17 @@ color = module('liquid_color_assembly', COLOR / 'assemble.py')
 caps = module('liquid_caps', HERE / 'generate_assets.py')
 
 
-def assemble(output, version=None, profile='a', mode='source'):
+def assemble(output, version=None, mode='source'):
     output = output.resolve()
     if mode not in {'source', 'prerendered'}:
         raise ValueError('unknown assembly mode')
-    if profile not in caps.PROFILES:
-        raise ValueError('unknown liquid profile')
-    if output.name != 'color-liquid-' + profile:
-        raise ValueError('output name must match liquid profile')
+    if output.name != 'color-liquid':
+        raise ValueError('output name must be color-liquid')
     if output == REPO or REPO in output.parents:
         raise ValueError('assemble outside repository')
     if output.exists():
         raise FileExistsError('output already exists')
-    for name in ('liquid-name.json', 'liquid-profile.json', 'color-rime-overlay.libsonnet'):
+    for name in ('liquid-name.json', 'color-rime-overlay.libsonnet'):
         if (color.SOURCE / 'jsonnet' / name).exists():
             raise ValueError('reserved wrapper filename exists upstream')
     seed = output.parent / 'color-rime'
@@ -48,13 +46,12 @@ def assemble(output, version=None, profile='a', mode='source'):
     seed.rename(output)
     jdir = output / 'jsonnet'
     shutil.copy2(HERE / 'overlay.libsonnet', jdir / 'overlay.libsonnet')
-    (jdir / 'color-palette.json').write_text(json.dumps(caps.palette(profile), indent=2) + '\n')
-    for name, value in [('liquid-profile', profile), ('liquid-name', output.name)]:
-        (jdir / (name + '.json')).write_text(json.dumps(value) + '\n')
+    (jdir / 'color-palette.json').write_text(json.dumps(caps.palette(), indent=2) + '\n')
+    (jdir / 'liquid-name.json').write_text(json.dumps(output.name) + '\n')
     config = yaml.safe_load((output / 'config.yaml').read_text())
     (output / 'config.yaml').write_text(yaml.safe_dump(config | {'name': output.name}, allow_unicode=True, sort_keys=False))
     shutil.copy2(HERE / 'PACKAGE-README.md', output / 'README.md')
-    caps.generate(output, profile)
+    caps.generate(output)
     shutil.copy2(HERE / 'THIRD-PARTY-NOTICES.txt', output / 'THIRD-PARTY-NOTICES.txt')
     if mode == 'prerendered':
         color.precompiled.prerender(output, preview)
@@ -82,7 +79,6 @@ def preview(output, theme='dark', destination=None):
     doc = yaml.safe_load(json.loads(_jsonnet.evaluate_snippet(
         str(entry.parent / 'preview.jsonnet'), '(import "main.jsonnet")["' + theme + '/pinyin_26_portrait.yaml"]',
         jpathdir=[str(entry.parent)])))
-    profile = json.loads((entry.parent / 'liquid-profile.json').read_text())
     p = caps.DESIGN[theme]
     from PIL import ImageColor
     def rgba(value):
@@ -112,7 +108,8 @@ def preview(output, theme='dark', destination=None):
     font = ImageFont.truetype('DejaVuSans.ttf', 40)
     small = ImageFont.truetype('DejaVuSans.ttf', 22)
     draw = ImageDraw.Draw(image)
-    draw.text((24, 14), output.name + ' / ' + theme + ' / ' + ('A Native' if profile == 'a' else 'C Flow'), font=title, fill=rgba(p['ink']))
+    # Keep the approved preview bytes, including its historical label.
+    draw.text((24, 14), 'color-liquid-a / ' + theme + ' / A Native', font=title, fill=rgba(p['ink']))
     draw.text((24, 49), 'Composited schematic; device rendering unverified', font=small, fill=rgba(p['ink']))
     draw.text((24, 88), 'ni hao', font=small, fill=rgba(p['ink']))
     draw.rounded_rectangle((18, 125, 320, 208), radius=18, fill=rgba(p['selected']))
@@ -155,7 +152,7 @@ def preview(output, theme='dark', destination=None):
 def validate_package(archive):
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
-        assert names and names[0] in {'color-liquid-a/', 'color-liquid-c/'}, 'invalid root'
+        assert names and names[0] == 'color-liquid/', 'invalid root'
         root = names[0].rstrip('/')
         assert bundle.infolist()[0].is_dir() and len(names) == len(set(names)), 'root/duplicates'
         files, directories = {}, set()
@@ -170,19 +167,17 @@ def validate_package(archive):
                 files['/'.join(parts[1:])] = bundle.read(info)
         needed = {root + '/'} | {str(p) + '/' for f in files for p in (PurePosixPath(root) / f).parents if str(p) != '.'}
         assert needed == directories, 'missing or unexpected directory entries'
-        profile = json.loads(files['jsonnet/liquid-profile.json'])
-        assert profile in caps.PROFILES and root == 'color-liquid-' + profile, 'profile mismatch'
         assert json.loads(files['jsonnet/liquid-name.json']) == root, 'runtime name mismatch'
         config = yaml.safe_load(files['config.yaml'])
         assert config['name'] == root, 'display name mismatch'
-        assert json.loads(files['jsonnet/color-palette.json']) == caps.palette(profile), 'palette mismatch'
+        assert json.loads(files['jsonnet/color-palette.json']) == caps.palette(), 'palette mismatch'
         assert files['jsonnet/overlay.libsonnet'] == (HERE / 'overlay.libsonnet').read_bytes(), 'liquid overlay mismatch'
         assert not {'jsonnet/color-rime-overlay.libsonnet', 'COLOR-RIME-README.md'} & files.keys(), 'unused inherited files'
-        extras = {'THIRD-PARTY-NOTICES.txt', 'jsonnet/liquid-profile.json', 'jsonnet/liquid-name.json'}
+        extras = {'THIRD-PARTY-NOTICES.txt', 'jsonnet/liquid-name.json'}
         assert files['THIRD-PARTY-NOTICES.txt'] == (HERE / 'THIRD-PARTY-NOTICES.txt').read_bytes(), 'notice mismatch'
         for theme in ('light', 'dark'):
-            for stem, data in [('color-liquid-caps', caps.atlas_bytes(profile, theme)),
-                               ('color-liquid-field', caps.background_bytes(profile, theme))]:
+            for stem, data in [('color-liquid-caps', caps.atlas_bytes(theme)),
+                               ('color-liquid-field', caps.background_bytes(theme))]:
                 for ext, expected in zip(('png', 'yaml'), data):
                     rel = f'{theme}/resources/{stem}.{ext}'
                     extras.add(rel)
@@ -208,7 +203,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--version')
-    parser.add_argument('--profile', choices=caps.PROFILES, default='a')
     parser.add_argument('--mode', choices=['source', 'prerendered'], default='source')
     parser.add_argument('--package', type=Path)
     parser.add_argument('--previews', type=Path)
@@ -220,7 +214,7 @@ def main():
         if previews == REPO or REPO in previews.parents or previews == output or output in previews.parents:
             parser.error('previews must be outside repository and assembled tree')
         previews.mkdir(parents=True, exist_ok=False)
-    output = assemble(args.output, args.version, args.profile, args.mode)
+    output = assemble(args.output, args.version, args.mode)
     if args.package:
         color.package(output, args.package, preview_fn=preview, validate_fn=validate_package)
     if args.previews:
