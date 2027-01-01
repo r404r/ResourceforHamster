@@ -11,7 +11,6 @@ from PIL import Image, ImageChops, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 DESIGN = json.loads((HERE / 'design.json').read_text())
-PROFILES = ('a', 'c')
 INSETS = DESIGN['insets']
 TILE = DESIGN['tile']
 
@@ -20,9 +19,7 @@ def rgb(value):
     return tuple(int(value.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def palette(profile):
-    if profile not in PROFILES:
-        raise ValueError('unknown liquid profile')
+def palette():
     result = {}
     for theme in ('light', 'dark'):
         p = DESIGN[theme]
@@ -45,9 +42,9 @@ def distance(x, y, pressed):
     return (max(qx, 0) ** s['exponent'] + max(qy, 0) ** s['exponent']) ** (1 / s['exponent']) + min(max(qx, qy), 0) - s['radius']
 
 
-def keycap(theme, profile, band, pressed):
+def keycap(theme, band, pressed):
     p, light = DESIGN[theme], DESIGN['lighting']
-    fields = p['neutral_fields' if profile == 'a' else 'flow_fields']
+    fields = p['neutral_fields']
     tint = fields[band]
     size, ss = TILE * 2, 2
     face = Image.new('RGBA', (size, size))
@@ -101,26 +98,24 @@ def png(image):
 
 
 @lru_cache(maxsize=4)
-def atlas_bytes(profile, theme):
-    palette(profile)
+def atlas_bytes(theme):
     atlas = Image.new('RGBA', (3 * TILE, 2 * TILE))
     entries = {}
     for band in range(3):
         for row, state in enumerate(('normal', 'pressed')):
-            atlas.paste(keycap(theme, profile, band, bool(row)), (band * TILE, row * TILE))
+            atlas.paste(keycap(theme, band, bool(row)), (band * TILE, row * TILE))
             entries[f'b{band}_{state}'] = {'rect': {'x': band * TILE, 'y': row * TILE, 'width': TILE, 'height': TILE}, 'insets': INSETS.copy()}
     return png(atlas), yaml.safe_dump(entries, sort_keys=False).encode()
 
 
 @lru_cache(maxsize=4)
-def background_bytes(profile, theme):
-    palette(profile)
+def background_bytes(theme):
     p = DESIGN[theme]
     width, height = DESIGN['background_size']
     image = Image.new('RGB', (width, height))
     pixels = image.load()
     base = rgb(p['canvas'])
-    fields = p['neutral_fields' if profile == 'a' else 'flow_fields']
+    fields = p['neutral_fields']
     centers = ((.04, .55), (.76, .40), (.65, 1.02))
     for y in range(height):
         yy = y / (height - 1)
@@ -137,10 +132,10 @@ def background_bytes(profile, theme):
     return png(image), yaml.safe_dump(desc, sort_keys=False).encode()
 
 
-def generate(output, profile):
+def generate(output):
     for theme in ('light', 'dark'):
         resources = output / theme / 'resources'
-        for stem, data in (('color-liquid-caps', atlas_bytes(profile, theme)), ('color-liquid-field', background_bytes(profile, theme))):
+        for stem, data in (('color-liquid-caps', atlas_bytes(theme)), ('color-liquid-field', background_bytes(theme))):
             for ext, content in zip(('png', 'yaml'), data):
                 dest = resources / (stem + '.' + ext)
                 if dest.exists():
