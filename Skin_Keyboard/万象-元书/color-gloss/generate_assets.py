@@ -67,6 +67,7 @@ def palette():
             for _ in range(8)
         ],
         "background_insets": p["background_insets"],
+        "bowl": p["bowl"],
         "bold_groups": p["bold_groups"],
         "bold_index": p["bold_index"],
     }
@@ -159,8 +160,7 @@ def face_color(index, x, y, pressed=False, kind="round"):
     # when the bowl or wide-key light distribution changes.
     ax, ay = TILE[0] // 2 + 0.5, TILE[1] // 2 + 0.5
     spot = reflection(x, y, pressed, kind) - reflection(ax, ay, pressed, kind)
-    optical = (spot * light["reflection"] + crescent(x, y, pressed, kind)
-               - crescent(ax, ay, pressed, kind))
+    optical = ((spot * light["reflection"]) if kind == "wide" else -light["reflection"])
     base, anchor = gradient(index, y - shift), gradient(index, ay)
     return [v + base[i] - anchor[i] + optical
             for i, v in enumerate(DESIGN["midpoint_rgb"][kind][index])]
@@ -208,15 +208,21 @@ def raw_keycap(index, pressed=False, kind="round", theme="dark"):
             shadows[px, py] = (shadow_rgb if theme == "light" else glow_rgb) + (round(alpha * 255),)
             if outer > 2:
                 continue
-            fill = face_color(index, x, y, pressed, kind)
-            t = min(1, max(0, (y - s["margin_y"] - shift) / (h - 2 * s["margin_y"])))
+            # Eased vertical lighting reaches a plateau before either stretch band.
+            if y < 45:
+                sy = 12 + (66.5 - 12) * smoothstep((y - 12) / 33)
+            elif y < 81:
+                sy = 66.5
+            else:
+                sy = 66.5 + (120 - 66.5) * smoothstep((y - 81) / 39)
+            fill = face_color(index, x, sy, pressed, kind)
             # Blend across a feathered, curved face/wall junction, including corners.
             wall_mix = smoothstep((inner + 0.7) / 1.5)
             wall_progress = smoothstep(max(0, inner) / max(depth, 1))
             wall = light["wall_top"] * (1 - wall_progress) + light["wall_bottom"] * wall_progress
             fill = [v * (1 - wall_mix + wall_mix * wall) for v in fill]
             rim = math.exp(-abs(inner + 0.65) / light["rim_width"]) * light["rim"]
-            rim *= (1 - smoothstep((t - 0.04) / 0.49)) * (1 - wall_mix)
+            rim *= (1 - smoothstep((y - s["margin_y"] - shift - 3) / 26)) * (1 - wall_mix)
             fill = [v * (1 - rim) + 255 * rim for v in fill]
             if pressed:
                 fill = [v * light["pressed_scale"] for v in fill]
@@ -231,7 +237,9 @@ def raw_keycap(index, pressed=False, kind="round", theme="dark"):
             seed = ((ix * 374761393 + iy * 668265263 + index * 982451653) ^ 0x5BD1E995) & 0xffffffff
             seed = ((seed ^ (seed >> 13)) * 1274126177) & 0xffffffff
             noise = (((seed & 65535) + ((seed >> 16) & 65535)) / 65535 - 1) * light["dither"]
-            noise *= smoothstep(math.hypot(x - (w // 2 + 0.5), y - (h // 2 + 0.5)) / 3)
+            # Noise is confined to fixed corner regions, fading before the bands.
+            noise *= (1 - smoothstep((x - 36) / 5) if x < w / 2 else smoothstep((x - 76) / 5))
+            noise *= (1 - smoothstep((y - 40) / 5) if y < h / 2 else smoothstep((y - 81) / 5))
             pixels[px, py] = tuple(round(max(0, min(255, v + noise))) for v in fill) + (255,)
     # Shade at texture resolution; rasterize the contour independently at 4x.
     # The cached geometric mask is shared by every color and appearance.
@@ -239,7 +247,23 @@ def raw_keycap(index, pressed=False, kind="round", theme="dark"):
     face = face.resize(mask.size, Image.Resampling.BILINEAR)
     face.putalpha(mask)
     ambient = ambient.resize(mask.size, Image.Resampling.BILINEAR)
+    if theme == "dark":
+        ground = Image.new("RGBA", mask.size, rgb(light["shadow"]) + (0,))
+        ground_alpha = Image.new("L", mask.size)
+        ground_alpha.paste(mask, (0, round(s["shadow_depth"] * light["supersampling"])))
+        ground.putalpha(ground_alpha)
+        ambient = Image.alpha_composite(ambient, ground)
     result = Image.alpha_composite(ambient, face).resize(TILE, Image.Resampling.LANCZOS)
+    # Quantization and filtering must not reintroduce variation inside a band.
+    # Alpha is left intact and independently checked for exact straightness.
+    for y in range(h):
+        color = result.getpixel((w // 2, y))[:3]
+        for x in range(INSETS["left"], w - INSETS["right"]):
+            result.putpixel((x, y), color + (result.getpixel((x, y))[3],))
+    for x in range(w):
+        color = result.getpixel((x, h // 2))[:3]
+        for y in range(DESIGN["landscape_insets"]["top"], h - DESIGN["landscape_insets"]["bottom"]):
+            result.putpixel((x, y), color + (result.getpixel((x, y))[3],))
     return result
 
 
@@ -296,6 +320,8 @@ def glyph_box(fg, size):
 
 
 CHECK_SIZES = (
+    (90, 129),
+    (104, 149),
     (90, 120),
     (102, 144),
     (99, 162),
@@ -314,7 +340,56 @@ def luminance(color):
 
 @lru_cache(maxsize=120)
 def keycap(index, pressed=False, kind="round", theme="dark"):
-    return raw_keycap(index, pressed, kind, theme)
+    return surface(index, pressed, kind, theme)
+
+
+def aspect_fit(image, size, insets=None):
+    ins = insets or DESIGN["bowl"]["insets"]
+    left, right, top, bottom = [ins[k] * DESIGN["scale"] for k in ("left", "right", "top", "bottom")]
+    width, height = size
+    side = max(1, round(min(width - left - right, height - top - bottom)))
+    fitted = image.resize((side, side), Image.Resampling.BILINEAR)
+    layer = Image.new("RGBA", size)
+    layer.alpha_composite(fitted, (round(left + (width - left - right - side) / 2),
+                                    round(top + (height - top - bottom - side) / 2)))
+    return layer
+
+
+@lru_cache(maxsize=20)
+def bowl_image(index, pressed=False):
+    size = DESIGN["bowl"]["tile"]
+    scale = 4
+    image = Image.new("RGBA", (size * scale, size * scale))
+    pixels = image.load()
+    radius = size * DESIGN["bowl"]["diameter"] / 2
+    feather = DESIGN["bowl"]["feather_px"] * size / (TILE[0] - 14)
+    for y in range(image.height):
+        for x in range(image.width):
+            dx, dy = (x + .5) / scale - size / 2, (y + .5) / scale - size / 2
+            if pressed:
+                dy -= DESIGN["shape"]["pressed_shift"] * size / TILE[0]
+            r = math.hypot(dx, dy)
+            alpha = smoothstep((radius - r) / feather)
+            if not alpha:
+                continue
+            meniscus = math.exp(-.5 * ((r - radius + feather) / 2) ** 2) * (dx + dy) / max(r * math.sqrt(2), 1) * 2
+            color = DESIGN["midpoint_rgb"]["round"][index]
+            factor = DESIGN["lighting"]["pressed_scale"] if pressed else 1
+            pixels[x, y] = tuple(round((v + meniscus) * factor) for v in color) + (round(alpha * 255),)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def composite_cap(tile, bowl, insets, size):
+    base = nine_slice(tile, insets, size)
+    if bowl is not None:
+        base = Image.alpha_composite(base, aspect_fit(bowl, size))
+    return base
+
+
+def surface(index, pressed=False, kind="round", theme="dark", size=TILE, landscape=False):
+    return composite_cap(raw_keycap(index, pressed, kind, theme),
+                         bowl_image(index, pressed) if kind == "round" else None,
+                         DESIGN["landscape_insets"] if landscape else INSETS, size)
 
 
 def png(image):
@@ -335,7 +410,7 @@ def atlas_bytes(theme):
         for k, kind in enumerate(KINDS):
             for row, state in enumerate(("normal", "pressed")):
                 y = (k * 2 + row) * h
-                atlas.paste(keycap(index, bool(row), kind, theme), (index * w, y))
+                atlas.paste(raw_keycap(index, bool(row), kind, theme), (index * w, y))
                 entries[f"b{index}_{kind}_{state}"] = {
                     "rect": {"x": index * w, "y": y, "width": w, "height": h},
                     "insets": INSETS.copy(),
@@ -355,11 +430,24 @@ def background_bytes(theme):
     )
 
 
+@lru_cache(maxsize=1)
+def bowl_atlas_bytes():
+    size = DESIGN["bowl"]["tile"]
+    atlas = Image.new("RGBA", (size * 10, size * 2))
+    entries = {}
+    for band in range(10):
+        for row, state in enumerate(("normal", "pressed")):
+            atlas.paste(bowl_image(band, bool(row)), (band * size, row * size))
+            entries[f"b{band}_{state}"] = {"rect": {"x": band * size, "y": row * size, "width": size, "height": size}}
+    return png(atlas), yaml.safe_dump(entries, sort_keys=False).encode()
+
+
 def generate(output):
     for theme in ("light", "dark"):
         for stem, data in [
             ("color-gloss-caps", atlas_bytes(theme)),
             ("color-gloss-field", background_bytes(theme)),
+            ("color-gloss-bowls", bowl_atlas_bytes()),
         ]:
             for ext, content in zip(("png", "yaml"), data):
                 dest = output / theme / "resources" / (stem + "." + ext)

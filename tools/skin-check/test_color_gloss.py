@@ -228,6 +228,7 @@ class GlossTests(unittest.TestCase):
             "qButton": {
                 "action": {"character": "q"},
                 "backgroundStyle": "face",
+                "foregroundStyle": "label",
                 "size": {"width": 0.1},
                 "animation": ["press"],
                 "notification": ["notice"],
@@ -263,9 +264,17 @@ class GlossTests(unittest.TestCase):
         new["qButton"]["backgroundStyle"] = new["notice"]["backgroundStyle"] = (
             "colorRime_qButton_face"
         )
+        new["qButton"]["foregroundStyle"] = ["colorRime_glossBowl_0", "label"]
         new["keyboardBackgroundStyle"] = {
             "buttonStyleType": "fileImage",
             "normalImage": {"file": "color-gloss-field", "image": "field"},
+        }
+        new["colorRime_glossBowl_0"] = {
+            "buttonStyleType": "fileImage", "contentMode": "scaleAspectFit",
+            "insets": assembly.caps.DESIGN["bowl"]["insets"],
+            "center": assembly.caps.DESIGN["bowl"]["center"],
+            "normalImage": {"file": "color-gloss-bowls", "image": "b0_normal"},
+            "highlightImage": {"file": "color-gloss-bowls", "image": "b0_pressed"},
         }
         check_document(old, new, target)
         changes = [
@@ -276,6 +285,8 @@ class GlossTests(unittest.TestCase):
             ("notice", "backgroundStyle", "face"),
             ("label", "fontWeight", "bold"),
             ("label", "center", {"x": 0.9}),
+            ("qButton", "foregroundStyle", ["label", "colorRime_glossBowl_0"]),
+            ("colorRime_glossBowl_0", "contentMode", "scaleToFill"),
         ]
         for node, field, value in changes:
             bad = copy.deepcopy(new)
@@ -418,6 +429,43 @@ class DarkInkTests(unittest.TestCase):
 
 
 class OpticsTests(unittest.TestCase):
+    def test_rgb_stretch_bands_constant_and_noise_regressions_rejected(self):
+        from check_color_gloss import check_slice_rgb
+
+        c = assembly.caps
+        for theme in ("light", "dark"):
+            for pressed in (False, True):
+                for kind in c.KINDS:
+                    tile = c.raw_keycap(1, pressed, kind, theme)
+                    check_slice_rgb(tile, c.INSETS)
+                    check_slice_rgb(tile, c.DESIGN["landscape_insets"])
+        for point, message in (((48, 20), "horizontal"), ((20, 55), "vertical")):
+            tile = c.raw_keycap(8, kind="wide").copy()
+            pixel = tile.getpixel(point)
+            tile.putpixel(point, (pixel[0] + 1,) + pixel[1:])
+            with self.assertRaisesRegex(AssertionError, message):
+                check_slice_rgb(tile, c.DESIGN["landscape_insets"])
+
+    def test_bowl_remains_circular_at_device_and_landscape_sizes(self):
+        c = assembly.caps
+        for pressed in (False, True):
+            bowl = c.bowl_image(1, pressed)
+            for size in ((90, 129), (104, 149), (132, 149), (189, 112), (253, 105)):
+                layer = c.aspect_fit(bowl, size)
+                box = layer.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+                self.assertLessEqual(abs((box[2] - box[0]) - (box[3] - box[1])), 1)
+        self.assertIn((90, 129), c.CHECK_SIZES)
+        self.assertIn((104, 149), c.CHECK_SIZES)
+
+    def test_dark_ground_shadow_restored_below_deeper_wall(self):
+        c = assembly.caps
+        tile = c.raw_keycap(1)
+        for y in (121, 122):
+            pixel = tile.getpixel((58, y))
+            self.assertGreaterEqual(pixel[3], 220)
+            self.assertLess(max(pixel[:3]), 35)
+        self.assertLess(sum(tile.getpixel((58, 117))[:3]), 200)
+
     def test_emitted_pixels_meet_polish_gates(self):
         from gloss_optics import require_polish
 

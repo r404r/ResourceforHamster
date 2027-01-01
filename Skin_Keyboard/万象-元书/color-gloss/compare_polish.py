@@ -15,13 +15,20 @@ assembly = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assembly)
 
 
-def atlas_tile(root, theme, band, kind, state="normal"):
+def atlas_tile(root, theme, band, kind, state="normal", size=None):
     resources = root / theme / "resources"
     entries = yaml.safe_load((resources / "color-gloss-caps.yaml").read_text())
     rect = entries[f"b{band}_{kind}_{state}"]["rect"]
     with Image.open(resources / "color-gloss-caps.png") as image:
-        return image.crop((rect["x"], rect["y"], rect["x"] + rect["width"],
+        tile = image.crop((rect["x"], rect["y"], rect["x"] + rect["width"],
                            rect["y"] + rect["height"]))
+    if kind == "round" and (resources / "color-gloss-bowls.png").exists():
+        bowls = yaml.safe_load((resources / "color-gloss-bowls.yaml").read_text())
+        r = bowls[f"b{band}_{state}"]["rect"]
+        with Image.open(resources / "color-gloss-bowls.png") as image:
+            bowl = image.crop((r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"]))
+        return assembly.caps.composite_cap(tile, bowl, entries[f"b{band}_{kind}_{state}"]["insets"], size or tile.size)
+    return assembly.caps.nine_slice(tile, entries[f"b{band}_{kind}_{state}"]["insets"], size or tile.size)
 
 
 def compare(args):

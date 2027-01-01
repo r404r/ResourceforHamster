@@ -11,7 +11,7 @@ def brightness(tile, x, y):
 def measure(tile, kind="round"):
     w, h = tile.size
     cx = w // 2
-    body = [y for y in range(h) if tile.getpixel((cx, y))[3] >= 128]
+    body = [y for y in range(h) if tile.getpixel((cx, y))[3] >= 128 and max(tile.getpixel((cx, y))[:3]) >= 30]
     top, bottom = min(body), max(body)
     left = min(x for x in range(w) if tile.getpixel((x, h // 2))[3] >= 128)
     row = top + 5
@@ -52,7 +52,8 @@ def measure(tile, kind="round"):
         # Average a horizontal strip to avoid mistaking one dither pixel for a crease.
         profile = [mean(brightness(tile, x, y) for x in range(35, 82))
                    for y in range(h)]
-        second = max(abs(profile[y + 1] - 2 * profile[y] + profile[y - 1])
+        smoothed = [mean(profile[max(0, y - 2):y + 3]) for y in range(h)]
+        second = max(abs(smoothed[y + 1] - 2 * smoothed[y] + smoothed[y - 1])
                      for y in range(30, 87))
         out["wide_max_second_difference_rgb"] = round(second, 4)
     return out

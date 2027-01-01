@@ -31,6 +31,7 @@ CONTRAST_REPORT = {}
 CONTRAST_FAILURES = {}
 LABEL_OVERFLOWS = []
 REPORT_ONLY_CONTRAST = False
+FOREGROUND_FIELDS = ("foregroundStyle", "uppercasedStateForegroundStyle", "capsLockedStateForegroundStyle")
 
 FACE_FIELDS = {
     "buttonStyleType",
@@ -105,6 +106,20 @@ def check_slice_alpha(tile, insets, landscape=False):
     ), "protected borders exceed narrow check size"
 
 
+def check_slice_rgb(tile, insets):
+    width, height = tile.size
+    for y in range(height):
+        row = [tile.getpixel((x, y))[:3] for x in range(insets["left"], width - insets["right"])]
+        assert len(set(row)) == 1, "RGB varies along horizontal stretch band"
+    for x in range(width):
+        column = [tile.getpixel((x, y))[:3] for y in range(insets["top"], height - insets["bottom"])]
+        assert len(set(column)) == 1, "RGB varies along vertical stretch band"
+
+
+def bowl_name(band):
+    return f"colorRime_glossBowl_{band}"
+
+
 def check_document(old, new, target, landscape=False):
     # Restore only the intentionally changed draw type, then compare ALL other data.
     restored = new.copy()
@@ -116,6 +131,7 @@ def check_document(old, new, target, landscape=False):
             restored[name].pop("buttonStyleType", None)
     owners = notification_owners(old, target["keys"])
     allowed = set()
+    bowls = set()
     names = {name: (8, "wide") for name in target["backgrounds"] if "Hint" not in name}
     branches = 0
     assert set(target["keys"]) == {
@@ -123,6 +139,10 @@ def check_document(old, new, target, landscape=False):
     }, "stale targets"
     for key, item in target["keys"].items():
         band = assembly.caps.band(key, item["m"])
+        if assembly.caps.kind(key) == "round":
+            expected_bowl = bowl_name(band)
+            bowls.add(expected_bowl)
+            allowed.add(expected_bowl)
         for old_ref in item["allBackgrounds"]:
             ref = "colorRime_" + key + "_" + old_ref
             allowed.add(ref)
@@ -139,9 +159,12 @@ def check_document(old, new, target, landscape=False):
             new[key].get("notification", []) == expected
         ), "notification reference changed"
         for a, b in zip(original, expected):
-            assert nonvisual(old[a]) == nonvisual(
-                new[b]
-            ), "notification behavior changed"
+            restored_notice = new[b].copy()
+            if assembly.caps.kind(key) == "round":
+                for field in FOREGROUND_FIELDS:
+                    if field in old[a]:
+                        restored_notice[field] = old[a][field]
+            assert nonvisual(old[a]) == nonvisual(restored_notice), "notification behavior changed"
             if a != b:
                 allowed.add(b)
         if "notification" in old[key]:
@@ -160,6 +183,11 @@ def check_document(old, new, target, landscape=False):
         for before, after in [(old[key], new[key])] + [
             (old[a], new[b]) for a, b in zip(original, expected)
         ]:
+            if assembly.caps.kind(key) == "round":
+                for field in FOREGROUND_FIELDS:
+                    if field in before:
+                        old_refs = [before[field]] if isinstance(before[field], str) else before[field]
+                        assert after[field] == [bowl_name(band)] + old_refs, "bowl layer/reference order changed"
             if "backgroundStyle" in before:
                 assert after["backgroundStyle"] == remap(
                     before["backgroundStyle"]
@@ -168,6 +196,21 @@ def check_document(old, new, target, landscape=False):
             for ref in background_styles(state.get("backgroundStyle", [])):
                 assert ref in names, "notification lost gloss material"
                 branches += 1
+        for before_name, after_name in [(key, key)] + list(zip(original, expected)):
+            if assembly.caps.kind(key) == "round":
+                restored[after_name] = restored[after_name].copy()
+                for field in FOREGROUND_FIELDS:
+                    if field in old[before_name]:
+                        restored[after_name][field] = old[before_name][field]
+    for name in bowls:
+        band = int(name.rsplit("_", 1)[1])
+        assert new[name] == {
+            "buttonStyleType": "fileImage", "contentMode": "scaleAspectFit",
+            "insets": assembly.caps.DESIGN["bowl"]["insets"],
+            "center": assembly.caps.DESIGN["bowl"]["center"],
+            "normalImage": {"file": "color-gloss-bowls", "image": f"b{band}_normal"},
+            "highlightImage": {"file": "color-gloss-bowls", "image": f"b{band}_pressed"},
+        }, "bowl image/aspect/geometry changed"
     assert {k for k in new if k.startswith("colorRime_")} == allowed, "unexpected clone"
     # Only main-label bold and named background insets are allowed visual changes.
     for name, value in old.items():
@@ -284,6 +327,7 @@ def asset_bounds(skin_path, theme):
                 (r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"])
             )
             check_slice_alpha(tile, desc["insets"], landscape)
+            check_slice_rgb(tile, desc["insets"])
             assert tile.getpixel((w // 2, h // 2))[3] == 255, "non-opaque face"
             # Keep actual pixels, including rim, available for each emitted foreground.
             cap_bounds[name] = tile.copy()
@@ -300,12 +344,33 @@ def asset_bounds(skin_path, theme):
     return low, high, cap_bounds
 
 
+@lru_cache(maxsize=192)
+def emitted_bowl(skin_path, theme, image_name):
+    if "_round_" not in image_name:
+        return None
+    band, _, state, *_ = image_name.split("_")
+    root = Path(skin_path) / theme / "resources"
+    entries = load(root / "color-gloss-bowls.yaml")
+    desc = entries[f"{band}_{state}"]
+    assert "insets" not in desc, "bowl must not be nine-sliced"
+    r = desc["rect"]
+    with Image.open(root / "color-gloss-bowls.png") as atlas:
+        return atlas.crop((r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"]))
+
+
+@lru_cache(maxsize=128)
+def emitted_surface(skin_path, theme, image_name, size):
+    tile = asset_bounds(skin_path, theme)[2][image_name]
+    ins = assembly.caps.DESIGN["landscape_insets"] if image_name.endswith("_landscape") else assembly.caps.INSETS
+    return assembly.caps.composite_cap(tile, emitted_bowl(skin_path, theme, image_name), ins, size)
+
+
 @lru_cache(maxsize=240)
 def full_surface(skin_path, theme, name):
     low, high, caps = asset_bounds(skin_path, theme)
     candidates = [
         composite_bounds(pixel, low, high)[1]
-        for pixel in set(caps[name].get_flattened_data())
+        for pixel in set(emitted_surface(skin_path, theme, name, caps[name].size).get_flattened_data())
     ]
     brightest = max(candidates, key=luminance)
     darkest = min(candidates, key=luminance)
@@ -335,7 +400,7 @@ def label_surface(skin_path, theme, image_name, fg_json, sizes_json="null"):
     sizes = json.loads(sizes_json) or (assembly.caps.LANDSCAPE_SIZES if landscape else assembly.caps.CHECK_SIZES)
     insets = assembly.caps.DESIGN["landscape_insets"] if landscape else assembly.caps.INSETS
     for size in sizes:
-        resized = assembly.nine_slice(tile, insets, size)
+        resized = emitted_surface(skin_path, theme, image_name, tuple(size))
         box = assembly.caps.glyph_box(fg, size)
         pixels.update(resized.crop(box).get_flattened_data())
     composites = [composite_bounds(pixel, low, high) for pixel in pixels]
@@ -350,7 +415,7 @@ def label_surface(skin_path, theme, image_name, fg_json, sizes_json="null"):
 def label_coverage(skin_path, image_name, fg_json, size):
     tile = asset_bounds(skin_path, "light")[2][image_name]
     insets = assembly.caps.DESIGN["landscape_insets"] if image_name.endswith("_landscape") else assembly.caps.INSETS
-    image = assembly.nine_slice(tile, insets, size)
+    image = emitted_surface(skin_path, "light", image_name, size)
     return coverage(image, assembly.caps.glyph_box(json.loads(fg_json), size))
 
 
@@ -563,7 +628,7 @@ def check(baseline, rendered, skin):
     totals["by_theme"] = by_theme
     totals["optics"] = {
         theme: {f"b{band}_{kind}": require_polish(
-            asset_bounds(str(skin), theme)[2][f"b{band}_{kind}_normal"], kind)
+            emitted_surface(str(skin), theme, f"b{band}_{kind}_normal", assembly.caps.TILE), kind)
             for band, kind in ((1, "round"), (8, "wide"), (9, "wide"))}
         for theme in ("light", "dark")
     }

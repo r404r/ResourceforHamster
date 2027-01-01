@@ -239,6 +239,11 @@ def preview(output, theme="dark", destination=None):
                 if not isinstance(foreground, str) or foreground not in doc:
                     continue
                 fg = doc[foreground]
+                if fg.get("buttonStyleType") == "fileImage" and fg.get("normalImage", {}).get("file") == "color-gloss-bowls":
+                    b = int(fg["normalImage"]["image"].split("_")[0][1:])
+                    layer = caps.aspect_fit(caps.bowl_image(b), (round(w * scale), round(h * scale)), fg["insets"])
+                    image.alpha_composite(layer, (round(x * scale), round(y * scale)))
+                    continue
                 center = fg.get("center", {"x": 0.5, "y": 0.5})
                 size = fg.get("fontSize", 16)
                 if not isinstance(size, (int, float)):
@@ -333,6 +338,7 @@ def validate_package(archive):
             for stem, data in [
                 ("color-gloss-caps", caps.atlas_bytes(theme)),
                 ("color-gloss-field", caps.background_bytes(theme)),
+                ("color-gloss-bowls", caps.bowl_atlas_bytes()),
             ]:
                 for ext, expected in zip(("png", "yaml"), data):
                     rel = f"{theme}/resources/{stem}.{ext}"
