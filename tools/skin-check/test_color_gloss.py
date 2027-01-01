@@ -408,13 +408,112 @@ class DarkInkTests(unittest.TestCase):
             self.assertEqual(min(contrast_bounds("#FFFFFF", *p) for p in surfaces), 1)
         checker.full_surface.cache_clear()
 
-    def test_light_caps_keep_original_pressed_and_sidewall_pixels(self):
+    def test_normal_centers_match_previous_appearance_in_both_themes(self):
         c = assembly.caps
         for band in range(10):
+            for theme in ("light", "dark"):
+                for kind in c.KINDS:
+                    self.assertEqual(c.keycap(band, False, kind, theme).getpixel((58, 66))[:3],
+                                     tuple(c.DESIGN["midpoint_rgb"][kind][band]))
+
+
+class OpticsTests(unittest.TestCase):
+    def test_emitted_pixels_meet_polish_gates(self):
+        from gloss_optics import require_polish
+
+        for theme in ("light", "dark"):
+            for band, kind in ((1, "round"), (8, "wide"), (9, "wide")):
+                with self.subTest(theme=theme, band=band):
+                    require_polish(assembly.caps.keycap(band, kind=kind, theme=theme), kind)
+
+    def test_square_corner_regression_rejected(self):
+        from gloss_optics import require_polish
+        from PIL import ImageDraw
+
+        cap = assembly.caps.keycap(1).copy()
+        # Restore the old nearly rectangular upper corner, leaving other pixels.
+        ImageDraw.Draw(cap).rectangle((12, 12, 30, 35), fill=(97, 157, 216, 255))
+        with self.assertRaisesRegex(AssertionError, "corner radius"):
+            require_polish(cap)
+
+    def test_flat_sidewall_junction_regression_rejected(self):
+        from gloss_optics import require_polish
+
+        cap = assembly.caps.keycap(1).copy()
+        for y in range(95, 120):
+            for x in range(10, 107):
+                if cap.getpixel((x, y))[3] >= 240:
+                    cap.putpixel((x, y), cap.getpixel((58, y))[:3] + (cap.getpixel((x, y))[3],))
+        with self.assertRaisesRegex(AssertionError, "flat sidewall"):
+            require_polish(cap)
+
+    def test_hard_bowl_outline_regression_rejected(self):
+        from gloss_optics import require_polish, measure
+
+        cap = assembly.caps.keycap(1).copy()
+        for y in range(55, 62):
+            low = cap.getpixel((14, y))[:3]
+            for x in range(13, 31):
+                value = low if x < 19 else tuple(v + 11 for v in low)
+                cap.putpixel((x, y), value + (255,))
+        self.assertGreater(measure(cap)["bowl_inside_delta_rgb"], 8)
+        with self.assertRaisesRegex(AssertionError, "bowl feather"):
+            require_polish(cap)
+
+    def test_weak_bowl_regression_rejected(self):
+        from gloss_optics import require_polish
+
+        cap = assembly.caps.keycap(1).copy()
+        for y in range(55, 62):
+            for x in range(13, 40):
+                cap.putpixel((x, y), cap.getpixel((35, y)))
+        with self.assertRaisesRegex(AssertionError, "bowl brightness"):
+            require_polish(cap)
+
+    def test_wide_face_crease_regression_rejected(self):
+        from gloss_optics import require_polish
+
+        for band in (8, 9):
+            cap = assembly.caps.keycap(band, kind="wide").copy()
+            for y in range(58, 90):
+                for x in range(35, 82):
+                    p = cap.getpixel((x, y))
+                    cap.putpixel((x, y), tuple(v + 4 for v in p[:3]) + (p[3],))
+            with self.assertRaisesRegex(AssertionError, "wide face crease"):
+                require_polish(cap, "wide")
+
+    def test_pressed_shift_depth_and_saturation(self):
+        c = assembly.caps
+        from gloss_optics import brightness
+
+        for theme in ("light", "dark"):
+            normal, pressed = [c.keycap(1, p, theme=theme) for p in (False, True)]
+            top = [next(y for y in range(30) if tile.getpixel((58, y))[3] >= 128)
+                   for tile in (normal, pressed)]
+            self.assertIn(top[1] - top[0], (2, 3))
+            scales = [pressed.getpixel((58, 66))[i] / normal.getpixel((58, 66))[i]
+                      for i in range(3)]
+            self.assertTrue(all(0.88 <= scale <= 0.93 for scale in scales))
+            self.assertLess(max(scales) - min(scales), 0.02)
+            wall = [y for y in range(105, 120)
+                    if brightness(pressed, 58, y) < brightness(pressed, 58, 100) * 0.8]
+            self.assertIn(len(wall), (3, 4))
+
+    def test_all_four_landscape_corners_survive_stretching(self):
+        c = assembly.caps
+        ins = c.DESIGN["landscape_insets"]
+        left, right, top, bottom = [ins[k] for k in ("left", "right", "top", "bottom")]
+        for theme in ("light", "dark"):
             for pressed in (False, True):
                 for kind in c.KINDS:
-                    self.assertEqual(c.keycap(band, pressed, kind, "light").tobytes(),
-                                     c.raw_keycap(band, pressed, kind, "light").tobytes())
+                    tile = c.keycap(9, pressed, kind, theme)
+                    check_slice_alpha(tile, ins, landscape=True)
+                    for width, height in ((90, 105), (2532, 105), (189, 112)):
+                        resized = c.nine_slice(tile, ins, (width, height))
+                        for sx, dx, cw in ((0, 0, left), (117 - right, width - right, right)):
+                            for sy, dy, ch in ((0, 0, top), (132 - bottom, height - bottom, bottom)):
+                                self.assertEqual(tile.crop((sx, sy, sx + cw, sy + ch)).tobytes(),
+                                                 resized.crop((dx, dy, dx + cw, dy + ch)).tobytes())
 
 
 class CoverageTests(unittest.TestCase):

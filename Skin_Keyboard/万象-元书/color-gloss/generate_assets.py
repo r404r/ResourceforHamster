@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from PIL import Image, ImageFilter
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 DESIGN = json.loads((HERE / "design.json").read_text())
@@ -85,44 +85,98 @@ def palette():
     return {"light": light, "dark": data}
 
 
+def smoothstep(value):
+    value = max(0, min(1, value))
+    return value * value * (3 - 2 * value)
+
+
 def distance(x, y, depth=0, shift=0, shadow=0):
     s = DESIGN["shape"]
     w, h = TILE
     hx = w / 2 - s["margin_x"]
-    hy = h / 2 - s["margin_y"] - depth / 2
-    qx = abs(x - w / 2) - hx + s["radius"]
-    qy = abs(y - (h / 2 - depth / 2 + shift + shadow)) - hy + s["radius"]
-    return (
-        (max(qx, 0) ** s["exponent"] + max(qy, 0) ** s["exponent"])
-        ** (1 / s["exponent"])
-        + min(max(qx, qy), 0)
-        - s["radius"]
+    hy = (h - 2 * s["margin_y"] - depth - shift) / 2
+    # Inset the lower sides gradually; the wall disappears near mid-height.
+    side = DESIGN["lighting"]["side_width"] * depth * smoothstep(
+        (y - h * 0.48) / (h * 0.36)
     )
+    qx = abs(x - w / 2) - hx + s["radius"] + side
+    qy = abs(y - (h / 2 - depth / 2 + shift / 2 + shadow)) - hy + s["radius"]
+    return ((max(qx, 0) ** s["exponent"] + max(qy, 0) ** s["exponent"])
+            ** (1 / s["exponent"]) + min(max(qx, qy), 0) - s["radius"])
+
+
+def reflection_geometry(pressed=False):
+    s, light = DESIGN["shape"], DESIGN["lighting"]
+    radius = (TILE[0] - 2 * s["margin_x"]) * light["reflection_diameter"] / 2
+    cy = s["margin_y"] + (TILE[1] - 2 * s["margin_y"]) * light["reflection_y"]
+    return TILE[0] / 2, cy + (s["pressed_shift"] if pressed else 0), radius
 
 
 def reflection(x, y, pressed=False, kind="round"):
-    s, light = DESIGN["shape"], DESIGN["lighting"]
-    visible = TILE[0] - 2 * s["margin_x"]
-    radius = visible * light["reflection_diameter"] / 2
-    cx = TILE[0] / 2
-    cy = s["margin_y"] + (TILE[1] - 2 * s["margin_y"]) * light["reflection_y"]
-    if pressed:
-        cy += s["pressed_shift"]
+    cx, cy, radius = reflection_geometry(pressed)
+    feather = DESIGN["lighting"]["reflection_feather"]
     if kind == "wide":
-        return max(0, 1 - ((y - cy) / radius) ** 2) ** 2 * max(
-            0, min(1, (cy + radius - y) / radius)
-        )
-    r = math.hypot(x - cx, y - cy) / radius
-    # A defined upper arc fades smoothly down the circular bowl.
-    return max(0, min(1, (1 - r) * 12)) * max(
-        0, min(1, (cy + radius - y) / (radius * 1.8))
-    )
+        # A Gaussian has no joins or flat-to-curve crease across a stretched key.
+        return math.exp(-0.5 * ((y - cy) / (radius * 0.66)) ** 2)
+    r = math.hypot(x - cx, y - cy)
+    return smoothstep((radius - r) / feather)
 
 
+def crescent(x, y, pressed=False, kind="round"):
+    if kind == "wide":
+        return 0
+    cx, cy, radius = reflection_geometry(pressed)
+    dx, dy = x - cx, y - cy
+    radial = math.hypot(dx, dy)
+    # Broad, low-amplitude inner menisci: dark upper-left, light lower-right.
+    ring = math.exp(-0.5 * ((radial - radius + 5) / 3.0) ** 2)
+    return ring * (dx + dy) / max(radial * math.sqrt(2), 1) * 2.0
+
+
+@lru_cache(maxsize=10)
 def stops(index):
     result = [rgb(c) for c in DESIGN["reference_stops"][index]]
     result[0] = tuple(v * DESIGN["top_tint_scale"] for v in result[0])
     return result
+
+
+@lru_cache(maxsize=4096)
+def gradient(index, y):
+    s = DESIGN["shape"]
+    colors = stops(index)
+    t = (y - s["margin_y"]) / (TILE[1] - 2 * s["margin_y"])
+    start, middle, end = DESIGN["gradient_stop_positions"]
+    a, b = (colors[0], colors[1]) if t <= middle else (colors[1], colors[2])
+    f = smoothstep((t - start) / (middle - start) if t <= middle
+                   else (t - middle) / (end - middle))
+    return tuple(a[i] * (1 - f) + b[i] * f for i in range(3))
+
+
+def face_color(index, x, y, pressed=False, kind="round"):
+    s, light = DESIGN["shape"], DESIGN["lighting"]
+    shift = s["pressed_shift"] if pressed else 0
+    # Hold the previous normal-state center RGB, rather than shifting the palette
+    # when the bowl or wide-key light distribution changes.
+    ax, ay = TILE[0] // 2 + 0.5, TILE[1] // 2 + 0.5
+    spot = reflection(x, y, pressed, kind) - reflection(ax, ay, pressed, kind)
+    optical = (spot * light["reflection"] + crescent(x, y, pressed, kind)
+               - crescent(ax, ay, pressed, kind))
+    base, anchor = gradient(index, y - shift), gradient(index, ay)
+    return [v + base[i] - anchor[i] + optical
+            for i, v in enumerate(DESIGN["midpoint_rgb"][kind][index])]
+
+
+@lru_cache(maxsize=2)
+def outline_mask(pressed=False):
+    scale = DESIGN["lighting"]["supersampling"]
+    shift = DESIGN["shape"]["pressed_shift"] if pressed else 0
+    mask = Image.new("L", (TILE[0] * scale, TILE[1] * scale))
+    pixels = mask.load()
+    for y in range(mask.height):
+        for x in range(mask.width):
+            d = distance((x + 0.5) / scale, (y + 0.5) / scale, shift=shift)
+            pixels[x, y] = round(max(0, min(1, 0.5 - d * scale)) * 255)
+    return mask
 
 
 @lru_cache(maxsize=120)
@@ -130,84 +184,62 @@ def raw_keycap(index, pressed=False, kind="round", theme="dark"):
     if kind not in KINDS:
         raise ValueError("unknown reflection kind")
     s, light = DESIGN["shape"], DESIGN["lighting"]
-    colors = stops(index)
-    if kind == "wide":
-        colors = [
-            tuple(v + DESIGN["wide_face_bias"] for v in color) for color in colors
-        ]
     w, h = TILE
-    ss = 2
-    face = Image.new("RGBA", (w * ss, h * ss))
-    mask = Image.new("L", face.size)
-    pixels, masks = face.load(), mask.load()
+    face = Image.new("RGBA", TILE)
+    ambient = Image.new("RGBA", face.size)
+    pixels, shadows = face.load(), ambient.load()
     depth = s["pressed_depth"] if pressed else s["depth"]
     shift = s["pressed_shift"] if pressed else 0
-    vh = h - 2 * s["margin_y"]
-    for py in range(h * ss):
-        for px in range(w * ss):
-            x, y = (px + 0.5) / ss, (py + 0.5) / ss
-            outer, inner = distance(x, y), distance(x, y, depth, shift)
-            coverage = max(0, min(1, 0.5 - outer * ss))
-            masks[px, py] = round(coverage * 255)
-            if not coverage:
+    shadow_rgb = rgb(DESIGN["light"]["shadow"] if theme == "light" else light["shadow"])
+    glow_rgb = tuple(round(v) for v in stops(index)[1])
+    sigma = DESIGN["light"]["shadow_blur"] if theme == "light" else light["glow_radius"]
+    offset = DESIGN["light"]["shadow_offset"] if theme == "light" else 2.5
+    strength = DESIGN["light"]["glow"] if theme == "light" else light["glow"]
+    for py in range(h):
+        for px in range(w):
+            x, y = px + 0.5, py + 0.5
+            outer = distance(x, y, shift=shift)
+            inner = distance(x, y, depth, shift)
+            d_shadow = distance(x, y, shift=shift, shadow=offset)
+            soft = 0.5 * math.erfc(d_shadow / (sigma * math.sqrt(2)))
+            directional = smoothstep((y - s["margin_y"]) / 34)
+            # Gaussian distance approximation keeps straight stretch bands exact.
+            alpha = soft * strength * (1 if theme == "light" else directional)
+            shadows[px, py] = (shadow_rgb if theme == "light" else glow_rgb) + (round(alpha * 255),)
+            if outer > 2:
                 continue
-            t = min(1, max(0, (y - s["margin_y"] - shift) / vh))
-            start, middle, end = DESIGN["gradient_stop_positions"]
-            a, b = (colors[0], colors[1]) if t <= middle else (colors[1], colors[2])
-            f = (
-                max(0, min(1, (t - start) / (middle - start)))
-                if t <= middle
-                else max(0, min(1, (t - middle) / (end - middle)))
-            )
-            fill = [a[i] * (1 - f) + b[i] * f for i in range(3)]
-            if inner > 0:
-                # Same-hue sidewall, a little darker toward its ground contact.
-                wall = 0.48 - 0.16 * max(0, min(1, inner / max(depth, 1)))
-                fill = [v * wall for v in fill]
-            else:
-                rim = (
-                    math.exp(min(0, inner) / light["rim_width"])
-                    * light["rim"]
-                    * max(0, 1 - t * 2)
-                )
-                spot = reflection(x, y, pressed, kind) * light["reflection"]
-                fill = [v * (1 - rim) + 255 * rim + spot for v in fill]
-                side = max(
-                    0,
-                    1
-                    - (
-                        min(x - s["margin_x"], w - s["margin_x"] - x)
-                        / ((w - 2 * s["margin_x"]) * light["side_width"])
-                    ),
-                )
-                side *= max(0, min(1, (t - 0.45) * 2))
-                fill = [v * (1 - side * 0.45) for v in fill]
+            fill = face_color(index, x, y, pressed, kind)
+            t = min(1, max(0, (y - s["margin_y"] - shift) / (h - 2 * s["margin_y"])))
+            # Blend across a feathered, curved face/wall junction, including corners.
+            wall_mix = smoothstep((inner + 0.7) / 1.5)
+            wall_progress = smoothstep(max(0, inner) / max(depth, 1))
+            wall = light["wall_top"] * (1 - wall_progress) + light["wall_bottom"] * wall_progress
+            fill = [v * (1 - wall_mix + wall_mix * wall) for v in fill]
+            rim = math.exp(-abs(inner + 0.65) / light["rim_width"]) * light["rim"]
+            rim *= (1 - smoothstep((t - 0.04) / 0.49)) * (1 - wall_mix)
+            fill = [v * (1 - rim) + 255 * rim for v in fill]
             if pressed:
                 fill = [v * light["pressed_scale"] for v in fill]
+                # Soft cavity shade at the newly exposed top; no solid gray strip.
+                shade = 0.09 * math.exp(-max(0, y - s["margin_y"] - shift) / 3.0)
+                fill = [v * (1 - shade) for v in fill]
             if theme == "light":
-                # A subtle neutral inner contour keeps the rim distinct on gray.
                 outline = DESIGN["light"]["outline"] * math.exp(-abs(outer) / 0.7)
                 fill = [v * (1 - outline) for v in fill]
-            pixels[px, py] = tuple(round(max(0, min(255, v))) for v in fill) + (
-                round(coverage * 255),
-            )
-    glow_color = (121, 123, 126) if theme == "light" else tuple(round(v) for v in colors[1])
-    glow_strength = DESIGN["light"]["glow"] if theme == "light" else light["glow"]
-    glow = Image.new("RGBA", face.size, glow_color + (0,))
-    blurred = mask.filter(ImageFilter.GaussianBlur(light["glow_radius"] * ss))
-    glow.putalpha(
-        blurred.point(lambda a: round(a * glow_strength * (0.6 if pressed else 1)))
-    )
-    shadow = Image.new("RGBA", face.size, rgb(DESIGN["light"]["shadow"] if theme == "light" else light["shadow"]) + (0,))
-    shmask = Image.new("L", face.size)
-    for py in range(h * ss):
-        for px in range(w * ss):
-            d = distance((px + 0.5) / ss, (py + 0.5) / ss, shadow=s["shadow_depth"])
-            shmask.putpixel((px, py), round(max(0, min(1, 0.5 - d * ss)) * 255))
-    shadow.putalpha(shmask)
-    result = Image.alpha_composite(Image.alpha_composite(glow, shadow), face).resize(
-        TILE, Image.Resampling.LANCZOS
-    )
+            # Deterministic one-pixel triangular noise survives supersampling.
+            ix, iy = int(x), int(y)
+            seed = ((ix * 374761393 + iy * 668265263 + index * 982451653) ^ 0x5BD1E995) & 0xffffffff
+            seed = ((seed ^ (seed >> 13)) * 1274126177) & 0xffffffff
+            noise = (((seed & 65535) + ((seed >> 16) & 65535)) / 65535 - 1) * light["dither"]
+            noise *= smoothstep(math.hypot(x - (w // 2 + 0.5), y - (h // 2 + 0.5)) / 3)
+            pixels[px, py] = tuple(round(max(0, min(255, v + noise))) for v in fill) + (255,)
+    # Shade at texture resolution; rasterize the contour independently at 4x.
+    # The cached geometric mask is shared by every color and appearance.
+    mask = outline_mask(pressed)
+    face = face.resize(mask.size, Image.Resampling.BILINEAR)
+    face.putalpha(mask)
+    ambient = ambient.resize(mask.size, Image.Resampling.BILINEAR)
+    result = Image.alpha_composite(ambient, face).resize(TILE, Image.Resampling.LANCZOS)
     return result
 
 

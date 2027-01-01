@@ -17,6 +17,7 @@ from check_color_rime import load, nonvisual, notification_owners, background_st
 from color_contrast import rgba, over, luminance, style_names
 from gloss_layout import key_sizes
 from gloss_label_coverage import coverage
+from gloss_optics import require_polish
 from semantic_keys import semantics, compare, all_cells
 
 HERE = Path(__file__).resolve().parent
@@ -560,6 +561,12 @@ def check(baseline, rendered, skin):
     totals["label_overflows"] = len(LABEL_OVERFLOWS)
     totals["contrast_failures"] = len(CONTRAST_FAILURES)
     totals["by_theme"] = by_theme
+    totals["optics"] = {
+        theme: {f"b{band}_{kind}": require_polish(
+            asset_bounds(str(skin), theme)[2][f"b{band}_{kind}_normal"], kind)
+            for band, kind in ((1, "round"), (8, "wide"), (9, "wide"))}
+        for theme in ("light", "dark")
+    }
     return totals
 
 

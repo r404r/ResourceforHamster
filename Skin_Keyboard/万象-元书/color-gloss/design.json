@@ -17,26 +17,31 @@
     "right": 0
   },
   "shape": {
-    "radius": 25.75,
-    "exponent": 3.2,
+    "radius": 28,
+    "exponent": 2.15,
     "margin_x": 7,
     "margin_y": 12,
     "depth": 8.64,
     "shadow_depth": 3.24,
     "pressed_depth": 3,
-    "pressed_shift": 3
+    "pressed_shift": 2.6
   },
   "lighting": {
-    "rim": 0.6,
-    "rim_width": 2.7,
+    "rim": 0.46,
+    "rim_width": 2.8,
     "reflection": 11,
     "reflection_diameter": 0.84,
     "reflection_y": 0.43,
-    "glow": 0.36,
-    "glow_radius": 6.5,
-    "pressed_scale": 0.78,
-    "side_width": 0.055,
-    "shadow": "#020C17"
+    "glow": 0.12,
+    "glow_radius": 4.2,
+    "pressed_scale": 0.91,
+    "side_width": 0.025,
+    "shadow": "#020C17",
+    "reflection_feather": 7,
+    "supersampling": 4,
+    "wall_top": 0.58,
+    "wall_bottom": 0.4,
+    "dither": 1.0
   },
   "canvas": "#171719",
   "ink": "#F9FDFE",
@@ -1821,14 +1826,122 @@
     "selected": "#FFFFFF",
     "pressed": "#ABB0BA",
     "shadow": "#797B7E",
-    "glow": 0.025,
-    "outline": 0.1,
-    "popup_ink": "#2E2E2E"
+    "glow": 0.25,
+    "outline": 0.035,
+    "popup_ink": "#2E2E2E",
+    "shadow_offset": 2.5,
+    "shadow_blur": 4.5
   },
   "landscape_insets": {
     "top": 48,
     "bottom": 54,
     "left": 44,
     "right": 44
+  },
+  "midpoint_rgb": {
+    "round": [
+      [
+        97,
+        178,
+        210
+      ],
+      [
+        97,
+        157,
+        216
+      ],
+      [
+        95,
+        136,
+        215
+      ],
+      [
+        117,
+        122,
+        214
+      ],
+      [
+        147,
+        112,
+        215
+      ],
+      [
+        164,
+        109,
+        211
+      ],
+      [
+        177,
+        104,
+        201
+      ],
+      [
+        189,
+        100,
+        188
+      ],
+      [
+        98,
+        143,
+        214
+      ],
+      [
+        194,
+        99,
+        171
+      ]
+    ],
+    "wide": [
+      [
+        98,
+        178,
+        211
+      ],
+      [
+        98,
+        158,
+        217
+      ],
+      [
+        96,
+        136,
+        215
+      ],
+      [
+        118,
+        123,
+        214
+      ],
+      [
+        147,
+        112,
+        215
+      ],
+      [
+        165,
+        110,
+        211
+      ],
+      [
+        178,
+        105,
+        201
+      ],
+      [
+        190,
+        101,
+        189
+      ],
+      [
+        99,
+        143,
+        214
+      ],
+      [
+        195,
+        99,
+        172
+      ]
+    ]
   }
 }
