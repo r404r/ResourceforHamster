@@ -54,7 +54,23 @@ def palette(profile):
         "bold_groups": p["bold_groups"],
         "bold_index": p["bold_index"],
     }
-    return {theme: data for theme in ("light", "dark")}
+    light = data | {
+        "canvas": p["light"]["canvas"],
+        "chrome_ink": p["light"]["chrome_ink"],
+        "popup_foregrounds": {
+            name: [s for s in t["foregrounds"] if "HintForeground" in s]
+            for name, t in json.loads((HERE.parent / "color-rime/targets.json").read_text()).items()
+        },
+        "popup_ink": p["light"]["popup_ink"],
+        "popup_symbols": {
+            name: [s for s in t["foregrounds"] if "HintSymbolsForeground" in s]
+            for name, t in json.loads((HERE.parent / "color-rime/targets.json").read_text()).items()
+        },
+        "candidate": {"text": p["light"]["chrome_ink"],
+                      "selected": p["light"]["selected"],
+                      "pressed": p["light"]["pressed"]},
+    }
+    return {"light": light, "dark": data}
 
 
 def distance(x, y, depth=0, shift=0, shadow=0):
@@ -121,7 +137,7 @@ def ratio(color):
 
 
 @lru_cache(maxsize=120)
-def raw_keycap(profile, index, pressed=False, kind="round"):
+def raw_keycap(profile, index, pressed=False, kind="round", theme="dark"):
     palette(profile)
     if kind not in KINDS:
         raise ValueError("unknown reflection kind")
@@ -180,15 +196,21 @@ def raw_keycap(profile, index, pressed=False, kind="round"):
                 fill = [v * (1 - side * 0.45) for v in fill]
             if pressed:
                 fill = [v * light["pressed_scale"] for v in fill]
+            if theme == "light":
+                # A subtle neutral inner contour keeps the rim distinct on gray.
+                outline = DESIGN["light"]["outline"] * math.exp(-abs(outer) / 0.7)
+                fill = [v * (1 - outline) for v in fill]
             pixels[px, py] = tuple(round(max(0, min(255, v))) for v in fill) + (
                 round(coverage * 255),
             )
-    glow = Image.new("RGBA", face.size, tuple(round(v) for v in colors[1]) + (0,))
+    glow_color = (121, 123, 126) if theme == "light" else tuple(round(v) for v in colors[1])
+    glow_strength = DESIGN["light"]["glow"] if theme == "light" else light["glow"]
+    glow = Image.new("RGBA", face.size, glow_color + (0,))
     blurred = mask.filter(ImageFilter.GaussianBlur(light["glow_radius"] * ss))
     glow.putalpha(
-        blurred.point(lambda a: round(a * light["glow"] * (0.6 if pressed else 1)))
+        blurred.point(lambda a: round(a * glow_strength * (0.6 if pressed else 1)))
     )
-    shadow = Image.new("RGBA", face.size, rgb(light["shadow"]) + (0,))
+    shadow = Image.new("RGBA", face.size, rgb(DESIGN["light"]["shadow"] if theme == "light" else light["shadow"]) + (0,))
     shmask = Image.new("L", face.size)
     for py in range(h * ss):
         for px in range(w * ss):
@@ -265,10 +287,12 @@ CHECK_SIZES = (
 
 
 @lru_cache(maxsize=60)
-def darkening(profile, index, kind="round"):
+def darkening(profile, index, kind="round", theme="dark"):
+    if theme == "light":
+        return darkening(profile, index, kind, "dark")
     if not DESIGN["profiles"][profile]["minimum_contrast"]:
         return 1.0
-    normal = raw_keycap(profile, index, False, kind)
+    normal = raw_keycap(profile, index, False, kind, theme)
     models = DESIGN["contrast_envelopes"].get(f"b{index}_{kind}", [])
     if not models:
         models = [{"fontSize": 20, "text": "W", "center": {"x": 0.5, "y": 0.54}}]
@@ -277,7 +301,7 @@ def darkening(profile, index, kind="round"):
         tile = nine_slice(normal, INSETS, size)
         for model in models:
             pixels.update(tile.crop(glyph_box(model, size)).get_flattened_data())
-    canvas = rgb(DESIGN["canvas"])
+    canvas = rgb(palette(profile)[theme]["canvas"])
 
     def valid(factor):
         for r, g, b, a in pixels:
@@ -326,9 +350,9 @@ def darkening(profile, index, kind="round"):
 
 
 @lru_cache(maxsize=120)
-def keycap(profile, index, pressed=False, kind="round"):
-    result = raw_keycap(profile, index, pressed, kind)
-    factor = darkening(profile, index, kind)
+def keycap(profile, index, pressed=False, kind="round", theme="dark"):
+    result = raw_keycap(profile, index, pressed, kind, theme)
+    factor = darkening(profile, index, kind, theme)
     if factor < 1:
         result = result.point(
             [round(c * factor) for c in range(256)] * 3 + list(range(256))
@@ -342,6 +366,9 @@ def png(image):
     return stream.getvalue()
 
 
+LANDSCAPE_SIZES = ((189, 112), (253, 105), (353, 112), (472, 112))
+
+
 @lru_cache(maxsize=6)
 def atlas_bytes(profile, theme):
     palette(profile)
@@ -352,11 +379,13 @@ def atlas_bytes(profile, theme):
         for k, kind in enumerate(KINDS):
             for row, state in enumerate(("normal", "pressed")):
                 y = (k * 2 + row) * h
-                atlas.paste(keycap(profile, index, bool(row), kind), (index * w, y))
+                atlas.paste(keycap(profile, index, bool(row), kind, theme), (index * w, y))
                 entries[f"b{index}_{kind}_{state}"] = {
                     "rect": {"x": index * w, "y": y, "width": w, "height": h},
                     "insets": INSETS.copy(),
                 }
+    for name, entry in list(entries.items()):
+        entries[name + "_landscape"] = entry | {"insets": DESIGN["landscape_insets"].copy()}
     return png(atlas), yaml.safe_dump(entries, sort_keys=False).encode()
 
 
@@ -366,7 +395,7 @@ def background_bytes(profile, theme):
     width, height = DESIGN["background_size"]
     desc = {"field": {"rect": {"x": 0, "y": 0, "width": width, "height": height}}}
     return (
-        png(Image.new("RGB", (width, height), rgb(DESIGN["canvas"]))),
+        png(Image.new("RGB", (width, height), rgb(palette(profile)[theme]["canvas"]))),
         yaml.safe_dump(desc, sort_keys=False).encode(),
     )
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image
 from check_color_rime import load, nonvisual, notification_owners, background_styles
 from color_contrast import rgba, over, luminance, style_names
+from gloss_layout import key_sizes
 from semantic_keys import semantics, compare, all_cells
 
 HERE = Path(__file__).resolve().parent
@@ -25,6 +26,8 @@ spec = importlib.util.spec_from_file_location("gloss_assembly", GLOSS / "assembl
 assembly = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assembly)
 CONTRAST_REPORT = {}
+CONTRAST_FAILURES = {}
+REPORT_ONLY_CONTRAST = False
 
 FACE_FIELDS = {
     "buttonStyleType",
@@ -74,7 +77,7 @@ def composite_bounds(pixel, low, high):
     return over(p, low), over(p, high)
 
 
-def check_slice_alpha(tile, insets):
+def check_slice_alpha(tile, insets, landscape=False):
     """Only straight edges may enter a stretch band; protect every corner."""
     alpha = tile.getchannel("A")
     width, height = tile.size
@@ -95,11 +98,11 @@ def check_slice_alpha(tile, insets):
     # The smallest supported check size must keep a nonempty center band.
     assert (
         left + right < 30 * assembly.caps.DESIGN["scale"]
-        and top + bottom < 40 * assembly.caps.DESIGN["scale"]
+        and top + bottom < (36 if landscape else 40) * assembly.caps.DESIGN["scale"]
     ), "protected borders exceed narrow check size"
 
 
-def check_document(old, new, target):
+def check_document(old, new, target, landscape=False):
     # Restore only the intentionally changed draw type, then compare ALL other data.
     restored = new.copy()
     for name in target["backgrounds"] + target["canvas"]:
@@ -215,7 +218,7 @@ def check_document(old, new, target):
         for field, state in [("normalImage", "normal"), ("highlightImage", "pressed")]:
             assert node[field] == {
                 "file": "color-gloss-caps",
-                "image": f"b{band}_{kind}_{state}",
+                "image": f"b{band}_{kind}_{state}" + ("_landscape" if landscape else ""),
             }, "wrong image/state"
         assert (
             not {
@@ -256,7 +259,7 @@ def asset_bounds(skin_path, theme):
             and image.mode == "RGB"
         ), "field dimensions/mode"
         assert tuple(image.getpixel((0, 0))) == assembly.caps.rgb(
-            assembly.caps.DESIGN["canvas"]
+            assembly.caps.palette("a")[theme]["canvas"]
         ), "field seam"
     entries = load(resources / "color-gloss-caps.yaml")
     cap_bounds = {}
@@ -267,15 +270,17 @@ def asset_bounds(skin_path, theme):
             f"b{b}_{k}_{s}"
             for b in range(10)
             for k in assembly.caps.KINDS
-            for s in ("normal", "pressed")
+            for s in ("normal", "pressed", "normal_landscape", "pressed_landscape")
         }, "atlas entries"
         for name, desc in entries.items():
             r = desc["rect"]
-            assert desc["insets"] == assembly.caps.INSETS, "slice insets"
+            landscape = name.endswith("_landscape")
+            expected_insets = assembly.caps.DESIGN["landscape_insets"] if landscape else assembly.caps.INSETS
+            assert desc["insets"] == expected_insets, "slice insets"
             tile = atlas.crop(
                 (r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"])
             )
-            check_slice_alpha(tile, desc["insets"])
+            check_slice_alpha(tile, desc["insets"], landscape)
             assert tile.getpixel((w // 2, h // 2))[3] == 255, "non-opaque face"
             # Keep actual pixels, including rim, available for each emitted foreground.
             cap_bounds[name] = tile.copy()
@@ -317,13 +322,16 @@ def geometry_json(fg):
 
 
 @lru_cache(maxsize=16384)
-def label_surface(skin_path, theme, image_name, fg_json):
+def label_surface(skin_path, theme, image_name, fg_json, sizes_json="null"):
     low, high, caps = asset_bounds(skin_path, theme)
     fg = json.loads(fg_json)
     tile = caps[image_name]
     pixels = set()
-    for size in assembly.caps.CHECK_SIZES:
-        resized = assembly.nine_slice(tile, assembly.caps.INSETS, size)
+    landscape = image_name.endswith("_landscape")
+    sizes = json.loads(sizes_json) or (assembly.caps.LANDSCAPE_SIZES if landscape else assembly.caps.CHECK_SIZES)
+    insets = assembly.caps.DESIGN["landscape_insets"] if landscape else assembly.caps.INSETS
+    for size in sizes:
+        resized = assembly.nine_slice(tile, insets, size)
         box = assembly.caps.glyph_box(fg, size)
         pixels.update(resized.crop(box).get_flattened_data())
     composites = [composite_bounds(pixel, low, high) for pixel in pixels]
@@ -333,7 +341,7 @@ def label_surface(skin_path, theme, image_name, fg_json):
     return [(brightest, brightest)]
 
 
-def check_contrast(doc, target, skin, theme, profile="b"):
+def check_contrast(doc, target, skin, theme, profile="b", landscape=False, ipad=False):
     low, high, cap_tiles = asset_bounds(str(skin), theme)
     minimum = dict.fromkeys(("key", "candidate", "toolbar", "hint"), float("inf"))
     counts = dict.fromkeys(minimum, 0)
@@ -342,14 +350,17 @@ def check_contrast(doc, target, skin, theme, profile="b"):
         ratio = min(contrast_bounds(ink, *pair) for pair in surfaces)
         threshold = 4.5 if group == "candidate" else 3
         if group != "hint" and (group == "candidate" or profile != "a"):
-            assert (
-                ratio >= threshold
-            ), f"{label}: composited contrast {ratio:.3f} < {threshold}"
+            if ratio < threshold:
+                CONTRAST_FAILURES[label] = {"ratio": ratio, "required": threshold}
+                assert REPORT_ONLY_CONTRAST, f"{label}: composited contrast {ratio:.3f} < {threshold}"
         CONTRAST_REPORT.setdefault(group, {})[label] = min(
             CONTRAST_REPORT.get(group, {}).get(label, float("inf")), ratio
         )
         minimum[group] = min(minimum[group], ratio)
         counts[group] += 1
+
+    actual_sizes = key_sizes(doc, (1194 if landscape else 834) if ipad else (844 if landscape else 390))
+    current_sizes = None
 
     def surface(node, pressed, fg):
         field = "highlightImage" if pressed else "normalImage"
@@ -357,7 +368,7 @@ def check_contrast(doc, target, skin, theme, profile="b"):
             desc = node.get(field, node.get("normalImage"))
             if desc["file"] == "color-gloss-caps":
                 return (
-                    label_surface(str(skin), theme, desc["image"], geometry_json(fg))
+                    label_surface(str(skin), theme, desc["image"], geometry_json(fg), json.dumps(current_sizes) if theme == "light" or landscape else "null")
                     if main_foreground(fg)
                     else full_surface(str(skin), theme, desc["image"])
                 )
@@ -368,7 +379,7 @@ def check_contrast(doc, target, skin, theme, profile="b"):
             return [(low, high)]
         color = node.get(
             "highlightColor" if pressed else "normalColor",
-            assembly.caps.DESIGN["canvas"],
+            assembly.caps.palette("a")[theme]["canvas"],
         )
         colors = color if isinstance(color, list) else [color]
         endpoints = [(over(rgba(c), low), over(rgba(c), high)) for c in colors]
@@ -396,12 +407,12 @@ def check_contrast(doc, target, skin, theme, profile="b"):
                 "preferredBackgroundColor",
                 "highlightBackgroundColor",
             ):
-                p = rgba(node.get(bg, assembly.caps.DESIGN["canvas"]))
+                p = rgba(node.get(bg, assembly.caps.palette("a")[theme]["canvas"]))
                 require(
                     "candidate",
                     node[field],
                     [(over(p, low), over(p, high))],
-                    f"{name}.{field}/{bg}",
+                    f"{theme}/{name}.{field}/{bg}",
                 )
     keyboard = set(all_cells(doc.get("keyboardLayout")))
     all_names = (
@@ -447,6 +458,8 @@ def check_contrast(doc, target, skin, theme, profile="b"):
                 ink = doc[fg].get(field, doc[fg].get("normalColor"))
                 if ink is not None:
                     for bg in bgs or {None}:
+                        owner = bg.split("_", 2)[1] if bg and bg.startswith("colorRime_") else name
+                        current_sizes = sorted(actual_sizes.get(owner, [])) or None
                         group = (
                             ("key" if name in keyboard else "toolbar")
                             if main_foreground(doc[fg])
@@ -456,7 +469,7 @@ def check_contrast(doc, target, skin, theme, profile="b"):
                             group,
                             ink,
                             surface(doc[bg], pressed, doc[fg]) if bg else [(low, high)],
-                            f"{name}/{fg}/{bg}/{field}",
+                            f"{theme}/{name}/{fg}/{bg}/{field}",
                         )
     # Popup/collection labels are reported against all cap surfaces with their
     # full em boxes, rather than silently dropping unlocated foreground styles.
@@ -476,6 +489,7 @@ def check_contrast(doc, target, skin, theme, profile="b"):
 
 def check(baseline, rendered, skin, profile):
     CONTRAST_REPORT.clear()
+    CONTRAST_FAILURES.clear()
     targets = json.loads((SOURCE.parent / "color-rime/targets.json").read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob("*.yaml")}
     assert before == {
@@ -486,6 +500,8 @@ def check(baseline, rendered, skin, profile):
         g: {"minimum": float("inf"), "count": 0}
         for g in ("key", "candidate", "toolbar", "hint")
     }
+    dimensions = {}
+    by_theme = {t: {g: {"minimum": float("inf"), "count": 0} for g in totals} for t in ("light", "dark")}
     for rel in sorted(before):
         old, new = load(baseline / rel), load(rendered / rel)
         if rel.name == "config.yaml":
@@ -493,12 +509,17 @@ def check(baseline, rendered, skin, profile):
                 new == old | {"name": skin.name} == load(skin / rel)
             ), "config changed beyond name"
             continue
-        branches += check_document(old, new, targets[rel.stem])
+        width = (1194 if rel.stem.endswith("_landscape") else 834) if rel.stem.startswith("ipad_") else (844 if rel.stem.endswith("_landscape") else 390)
+        dimensions[str(rel)] = {k: sorted(v) for k, v in key_sizes(new, width).items()}
+        branches += check_document(old, new, targets[rel.stem], rel.stem.endswith("_landscape"))
         for group, result in check_contrast(
-            new, targets[rel.stem], skin, rel.parts[0], profile
+            new, targets[rel.stem], skin, rel.parts[0], profile, rel.stem.endswith("_landscape"), rel.stem.startswith("ipad_")
         ).items():
             totals[group]["minimum"] = min(totals[group]["minimum"], result["minimum"])
             totals[group]["count"] += result["count"]
+            themed = by_theme[rel.parts[0]][group]
+            themed["minimum"] = min(themed["minimum"], result["minimum"])
+            themed["count"] += result["count"]
     print(
         f"{profile}: {len(before)-1} configs; semantic/nonvisual/touch differences 0; {branches} key/notification branches"
     )
@@ -506,6 +527,10 @@ def check(baseline, rendered, skin, profile):
     (rendered.parent / "key-contrast.json").write_text(
         json.dumps(CONTRAST_REPORT, indent=2) + "\n"
     )
+    (rendered.parent / "key-sizes.json").write_text(json.dumps(dimensions, indent=2) + "\n")
+    (rendered.parent / "contrast-failures.json").write_text(json.dumps(CONTRAST_FAILURES, indent=2) + "\n")
+    totals["contrast_failures"] = len(CONTRAST_FAILURES)
+    totals["by_theme"] = by_theme
     return totals
 
 
@@ -513,8 +538,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--report-only-contrast", action="store_true",
+                        help="Build diagnostic previews and record failures; does not certify contrast")
     parser.add_argument("--profile", choices=assembly.caps.PROFILES)
     args = parser.parse_args()
+    global REPORT_ONLY_CONTRAST
+    REPORT_ONLY_CONTRAST = args.report_only_contrast
     out = args.output.resolve()
     assert out != REPO and REPO not in out.parents, "output outside repository"
     out.mkdir(parents=True, exist_ok=False)
@@ -537,7 +566,7 @@ def main():
     } | reserved
     for profile in ([args.profile] if args.profile else assembly.caps.PROFILES):
         name = "color-gloss-" + profile
-        skin = assembly.assemble(out / profile / name, "trial-2", profile)
+        skin = assembly.assemble(out / profile / name, "trial-3", profile)
         assert (
             skin.name == load(skin / "config.yaml")["name"] == name
         ), "comparison identity"
@@ -575,7 +604,7 @@ def main():
             if not n.startswith("jsonnet/")
         } | pre.tree_files(rendered)
         ready = assembly.assemble(
-            out / profile / "precompiled" / name, "trial-2", profile, "prerendered"
+            out / profile / "precompiled" / name, "trial-3", profile, "prerendered"
         )
         archive = out / (name + ".cskin")
         assembly.color.package(ready, archive)

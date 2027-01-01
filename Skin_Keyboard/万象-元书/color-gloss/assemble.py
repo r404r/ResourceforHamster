@@ -178,7 +178,7 @@ def preview(output, theme="dark", destination=None):
         + doc["keyboardHeight"]
     )
     image = Image.new(
-        "RGBA", (round(width * scale), round(height * scale)), rgba(p["canvas"])
+        "RGBA", (round(width * scale), round(height * scale)), rgba(caps.palette("a")[theme]["canvas"])
     )
     resources = output / theme / "resources"
     entries = yaml.safe_load((resources / "color-gloss-caps.yaml").read_text())
@@ -203,12 +203,12 @@ def preview(output, theme="dark", destination=None):
     }
     draw = ImageDraw.Draw(image)
     small = ImageFont.truetype("DejaVuSans.ttf", 13 * scale)
-    draw.text((15 * scale, 2 * scale), "ni hao", font=small, fill=rgba(p["ink"]))
+    draw.text((15 * scale, 2 * scale), "ni hao", font=small, fill=rgba(caps.palette("a")[theme].get("chrome_ink", p["ink"])))
     draw.text(
         (15 * scale, 30 * scale),
         "1  ni hao     2  ni     3  hao",
         font=small,
-        fill=rgba(p["ink"]),
+        fill=rgba(caps.palette("a")[theme].get("chrome_ink", p["ink"])),
     )
     frames = layout_frames(doc, width)
     with Image.open(resources / "color-gloss-caps.png") as atlas:
@@ -275,7 +275,7 @@ def preview(output, theme="dark", destination=None):
                         ),
                         text,
                         font=font,
-                        fill=rgba(p["ink"]),
+                        fill=rgba(fg.get("normalColor", p["ink"])),
                         anchor="mm",
                     )
     image.convert("RGB").save(destination or output / "demo.png")

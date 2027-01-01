@@ -200,14 +200,29 @@ class GlossTests(unittest.TestCase):
         self.assertEqual(frames[0]["visible"], [19.5, 65, 39.0, 175.2])
         self.assertEqual(frames[1]["cell"][0], 58.5)
 
-    def test_profiles_share_dark_appearance(self):
+    def test_profiles_separate_theme_chrome_and_preserve_key_ink(self):
         for p in assembly.caps.PROFILES:
-            self.assertEqual(
-                assembly.caps.palette(p)["light"], assembly.caps.palette(p)["dark"]
-            )
+            themes = assembly.caps.palette(p)
+            self.assertEqual(themes["dark"]["canvas"], "#171719")
+            self.assertEqual(themes["light"]["canvas"], "#D0D3DA")
+            self.assertEqual(themes["light"]["chrome_ink"], "#000000")
+            self.assertEqual(themes["light"]["ink"], themes["dark"]["ink"])
         self.assertEqual(assembly.caps.band("spaceButton", 0), 9)
         self.assertEqual(assembly.caps.band("shiftButton", 4), 8)
         self.assertEqual(assembly.caps.band("qButton", 3), 3)
+
+    def test_landscape_protects_corners_below_actual_function_row(self):
+        c = assembly.caps
+        insets = c.DESIGN["landscape_insets"]
+        self.assertLess(insets["top"] + insets["bottom"], 205 * 0.17 * 3)
+        for theme in ("light", "dark"):
+            for pressed in (False, True):
+                for kind in c.KINDS:
+                    tile = c.keycap("a", 9, pressed, kind, theme)
+                    check_slice_alpha(tile, insets, landscape=True)
+                    resized = c.nine_slice(tile, insets, (253, 105))
+                    self.assertEqual(tile.crop((0, 0, 44, 48)).tobytes(),
+                                     resized.crop((0, 0, 44, 48)).tobytes())
 
     def test_composited_contrast_rejects_bright_surface(self):
         low, high = composite_bounds((250, 250, 250, 255), (0.01,) * 3, (0.1,) * 3)
@@ -300,6 +315,51 @@ class GlossTests(unittest.TestCase):
         self.assertIn("--mode prerendered", script)
         self.assertIn("--mode source", script)
         self.assertIn("check_color_gloss.py", script)
+
+
+class ThemeDiagnosticsTests(unittest.TestCase):
+    def test_nested_actual_landscape_sizes_keep_borders_within_shortest_row(self):
+        from gloss_layout import key_sizes
+
+        doc = {
+            "keyboardHeight": 205,
+            "function": {"size": {"height": {"percentage": 0.17}}},
+            "main": {"size": {"height": {"percentage": 0.73}}},
+            "left": {"size": {"width": "2/5"}},
+            "key": {"size": {"width": "146/784"}},
+            "keyboardLayout": [
+                {"HStack": {"style": "function", "subviews": [{"Cell": "tool"}]}},
+                {"HStack": {"style": "main", "subviews": [
+                    {"VStack": {"style": "left", "subviews": [
+                        {"HStack": {"subviews": [{"Cell": "key"}]}}
+                        for _ in range(4)
+                    ]}}
+                ]}},
+            ],
+        }
+        sizes = key_sizes(doc, 844)
+        self.assertEqual(sizes["tool"], {(2532, 105)})
+        self.assertEqual(sizes["key"], {(189, 112)})
+        self.assertEqual(key_sizes({"keyboardLayout": []}, 844), {})
+
+    def test_diagnostic_mode_records_failure_and_strict_mode_rejects_it(self):
+        from unittest.mock import patch
+        import check_color_gloss as checker
+
+        candidate = {field: "#FFFFFF" for field in (
+            "textColor", "commentColor", "indexColor", "preferredTextColor",
+            "preferredCommentColor", "preferredIndexColor",
+        )}
+        doc = {"horizontalCandidateStyle": candidate, "keyboardLayout": [], "keyboardHeight": 205}
+        target = {"foregrounds": [], "ink": []}
+        with patch.object(checker, "asset_bounds", return_value=((0.7,) * 3, (0.7,) * 3, {})):
+            with patch.object(checker, "REPORT_ONLY_CONTRAST", False):
+                with self.assertRaisesRegex(AssertionError, "composited contrast"):
+                    checker.check_contrast(doc, target, Path("unused"), "light", "b")
+            with patch.object(checker, "REPORT_ONLY_CONTRAST", True):
+                result = checker.check_contrast(doc, target, Path("unused"), "light", "b")
+                self.assertLess(result["candidate"]["minimum"], 4.5)
+                self.assertTrue(checker.CONTRAST_FAILURES)
 
 
 if __name__ == "__main__":
