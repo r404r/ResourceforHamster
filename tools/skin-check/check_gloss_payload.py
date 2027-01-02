@@ -31,7 +31,7 @@ def compare(baseline, formal):
     assert old.count(b'color-gloss-a') == 1, 'unexpected baseline config'
     assert after['config.yaml'] == old.replace(b'color-gloss-a', b'color-gloss'), 'config changed beyond name'
     assert yaml.safe_load(after['config.yaml']) == yaml.safe_load(old) | {'name': 'color-gloss'}
-    allowed = {'config.yaml', 'version.txt', 'README.md'}
+    allowed = {'config.yaml', 'version.txt', 'README.md', 'demo.png'}
     changed = sorted(p for p in before if before[p] != after[p])
     assert not set(changed) - allowed, 'payload changed: ' + str(set(changed) - allowed)
     deep = [p for p in before if p.startswith('dark/')]
@@ -46,13 +46,33 @@ def compare(baseline, formal):
     return result
 
 
+def compare_preview(baseline, formal):
+    """Require every keyboard and resource byte to match the accepted package."""
+    before = files(baseline, 'color-gloss')
+    after = files(formal, 'color-gloss')
+    assert before.keys() == after.keys(), 'payload file set changed'
+    allowed = {'demo.png', 'version.txt', 'README.md'}
+    changed = sorted(p for p in before if before[p] != after[p])
+    assert not set(changed) - allowed, 'payload changed: ' + str(set(changed) - allowed)
+    result = {'skin': 'color-gloss', 'identical_payload_files': len(before) - len(changed),
+              'total_files': len(before), 'changed_files': changed,
+              'byte_differences_outside_allowlist': 0,
+              'sha256': hashlib.sha256(formal.read_bytes()).hexdigest(),
+              'bytes': formal.stat().st_size}
+    print(json.dumps(result))
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('baseline', type=Path)
     parser.add_argument('formal', type=Path)
-    parser.add_argument('--dark-only', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dark-only', action='store_true')
+    mode.add_argument('--preview-only', action='store_true')
     args = parser.parse_args()
-    (compare_dark if args.dark_only else compare)(args.baseline, args.formal)
+    check = compare_preview if args.preview_only else compare_dark if args.dark_only else compare
+    check(args.baseline, args.formal)
 
 
 if __name__ == '__main__':

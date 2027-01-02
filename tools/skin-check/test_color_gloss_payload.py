@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
-from check_gloss_payload import compare, compare_dark
+from check_gloss_payload import compare, compare_dark, compare_preview
 
 
 class FormalPayloadTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class FormalPayloadTests(unittest.TestCase):
 
     def bundle(self, path, root, changes=None):
         payload = {'config.yaml': ('name: ' + root + '\n').encode(),
-                   'version.txt': b'trial', 'README.md': b'instructions',
+                   'version.txt': b'trial', 'README.md': b'instructions', 'demo.png': b'old preview',
                    'dark/keyboard.yaml': b'action: enter\n',
                    'light/keyboard.yaml': b'action: enter\n',
                    'dark/resources/caps.png': b'approved-image'}
@@ -37,7 +37,8 @@ class FormalPayloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             before, after = [Path(tmp) / n for n in ['before.cskin', 'after.cskin']]
             self.bundle(before, 'color-gloss-a')
-            self.bundle(after, 'color-gloss', {'version.txt': b'v-final', 'README.md': b'clean old skins first'})
+            self.bundle(after, 'color-gloss', {'version.txt': b'v-final', 'README.md': b'clean old skins first',
+                                             'demo.png': b'device screenshot'})
             result = compare(before, after)
             self.assertEqual(result['byte_differences'], 0)
             self.assertEqual(result['identical_dark_files'], 2)
@@ -55,3 +56,30 @@ class FormalPayloadTests(unittest.TestCase):
                 self.bundle(after, 'color-gloss', changes)
                 with self.subTest(changes=changes), self.assertRaises(AssertionError):
                     compare(before, after)
+
+    def test_preview_revision_allows_only_demo_version_and_readme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = [Path(tmp) / n for n in ['before.cskin', 'after.cskin']]
+            self.bundle(before, 'color-gloss')
+            changes = {'demo.png': b'device screenshot', 'version.txt': b'v-final4',
+                       'README.md': b'left dark, right light'}
+            self.bundle(after, 'color-gloss', changes)
+            result = compare_preview(before, after)
+            self.assertEqual(result['changed_files'], sorted(changes))
+            for name in ('config.yaml', 'dark/keyboard.yaml', 'light/keyboard.yaml',
+                         'dark/resources/caps.png', 'extra.png'):
+                data = b'name: color-gloss\nextra: true\n' if name == 'config.yaml' else b'changed'
+                self.bundle(after, 'color-gloss', changes | {name: data})
+                with self.subTest(name=name), self.assertRaises(AssertionError):
+                    compare_preview(before, after)
+
+    def test_preview_revision_rejects_missing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = [Path(tmp) / n for n in ['before.cskin', 'after.cskin']]
+            self.bundle(before, 'color-gloss')
+            with ZipFile(before) as src, ZipFile(after, 'w') as dest:
+                for info in src.infolist():
+                    if not info.filename.endswith('demo.png'):
+                        dest.writestr(info, src.read(info))
+            with self.assertRaisesRegex(AssertionError, 'file set changed'):
+                compare_preview(before, after)

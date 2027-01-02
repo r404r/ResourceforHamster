@@ -6,9 +6,11 @@
 
 发布只有color-gloss_<tag>.cskin（预编译）与color-gloss-src_<tag>.cskin（源码）两个资产。不存在配色档位参数或选择开关。
 
+demo.png是真机截图合成的预览图，左半深色、右半浅色；作为源文件提交，两种包均逐字节复制。`--previews`仍按实际YAML布局和资源输出本地近似预览，供检查和对照使用。
+
 ```sh
 python3 tools/skin-check/check_color_gloss.py ../gloss-check
-python3 Skin_Keyboard/万象-元书/color-gloss/assemble.py ../formal/color-gloss --mode prerendered --version v-final3 --package ../color-gloss_v-final3.cskin
+python3 Skin_Keyboard/万象-元书/color-gloss/assemble.py ../formal/color-gloss --mode prerendered --version v-final4 --package ../color-gloss_v-final4.cskin
 python3 -m unittest discover -s tools/skin-check -p 'test_color_gloss*.py' -v
 ```
 
@@ -20,8 +22,8 @@ python3 -m unittest discover -s tools/skin-check -p 'test_color_gloss*.py' -v
 
 背景RGB取自WanxiangSkin/jsonnet/design/appearance.libsonnet的D0D3DA03令牌，按已确认要求使用不透明实色。它是静态系统风格近似，不是动态UIKit色。工具栏、候选和预编辑保持黑色；长按气泡文字#2E2E2E，符号选中态白字，选中白底，阴影#797B7E，外部柔光为很淡中性投影。
 
-preview/demo按实际YAML布局、bounds、间距、字号和位置合成。字体/SF图标与iOS有差异；极窄键、长通知是否越出键帽、浅深切换、横屏/Split、系统底色匹配和新客户端迁移仍待真机验证。深浅两套键帽资源均会改变，原文字/字号/布局保持；YAML仅增加凹面图片层及其前景引用，检查器验证普通/大写/通知态的顺序并恢复引用后比较全部非外观数据。检查器从生成像素量取圆角、厚边绕角、凹面羽化和宽键二阶差分，并以负例防止回退。输出label-overflows.json列出保守em框越出不透明键帽的配置、键、文字、字号和四边像素；仅报告，不调整布局/字号。
+本地preview按实际YAML布局、bounds、间距、字号和位置合成，独立于包内真机demo。字体/SF图标与iOS有差异；极窄键、长通知是否越出键帽、浅深切换、横屏/Split、系统底色匹配和新客户端迁移仍待真机验证。本次仅替换预览图，深浅两套键帽资源、文字、字号、布局与v-final3保持一致。YAML包含凹面图片层及其前景引用，检查器验证普通/大写/通知态的顺序并恢复引用后比较全部非外观数据。检查器从生成像素量取圆角、厚边绕角、凹面羽化和宽键二阶差分，并以负例防止回退。输出label-overflows.json列出保守em框越出不透明键帽的配置、键、文字、字号和四边像素；仅报告，不调整布局/字号。
 
 能力依据：官方[v1 styles](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/styles/)、[v1 structure](https://ihsiao.com/apps/hamster/v3/docs/guides/skins/v1/structure/)。静态凹面反光、图片points缩放与本地em模型仍有设备验证边界。
 
-真机尺寸记录：成员在final2浅色靠右模式认可整体观感，字母可见约90×129px、格距104×149px；本地检查同时覆盖可见尺寸和104×149完整格，以及132×149、200×149、420×149。新凹面图片层在旧schema设备上的叠图/缩放仍待真机验证。
+真机尺寸记录：成员在final2浅色靠右模式认可整体观感，字母可见约90×129px、格距104×149px；本地检查同时覆盖可见尺寸和104×149完整格，以及132×149、200×149、420×149。v-final3的全宽模式深色与浅色正常态真机截图已确认凹面正常显示、保持正圆、位于白字下方；按下态、横屏、Split仍待真机验证。
