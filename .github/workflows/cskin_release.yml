@@ -439,6 +439,54 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check and package color-mono directory
+        id: color_mono_dir
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+          SOURCE="Skin_Keyboard/万象-元书/WanxiangSkin"
+          COLOR="Skin_Keyboard/万象-元书/color-rime"
+          GLOSS="Skin_Keyboard/万象-元书/color-gloss"
+          MONO="Skin_Keyboard/万象-元书/color-mono"
+          PACKAGED_FILES=""
+          PACKAGED_NOTES=""
+          CHECK_STATUS="skipped"
+          if [ -n "$PREV_TAG" ] && git diff --quiet "$PREV_TAG" HEAD -- "$SOURCE" "$COLOR" "$GLOSS" "$MONO" tools/skin-check; then
+            echo "Unchanged since $PREV_TAG, skipping: color-mono"
+          else
+            ASSET="color-mono_${TAG_NAME}.cskin"
+            SRC_ASSET="color-mono-src_${TAG_NAME}.cskin"
+            if [[ ! "$ASSET" =~ ^[A-Za-z0-9._-]+$ || ! "$SRC_ASSET" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Asset name is not ASCII-safe: $ASSET"
+              exit 1
+            fi
+            if python3 tools/skin-check/check_color_mono.py "$RUNNER_TEMP/mono-check" --baseline "$RUNNER_TEMP/render" &&
+               python3 "$MONO/assemble.py" "$RUNNER_TEMP/mono-release/color-mono" \
+                 --mode prerendered --version "$TAG_NAME" --package "$RUNNER_TEMP/$ASSET" &&
+               python3 "$MONO/assemble.py" "$RUNNER_TEMP/mono-source-release/color-mono" \
+                 --mode source --version "$TAG_NAME" --package "$RUNNER_TEMP/$SRC_ASSET"; then
+              CHECK_STATUS="passed"
+              printf -v PACKAGED_FILES '%s\n%s' "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$SRC_ASSET"
+              printf -v PACKAGED_NOTES -- '- `%s`：color-mono（预编译 YAML，直接使用）\n- `%s`：color-mono（源码，自定义选项后需编译）' "$ASSET" "$SRC_ASSET"
+            else
+              CHECK_STATUS="failed"
+              PACKAGED_FILES=""
+              PACKAGED_NOTES=""
+              echo "::warning::color-mono checks failed; retaining other release assets"
+            fi
+          fi
+          {
+            echo "check_status=$CHECK_STATUS"
+            echo "packaged_files<<EOF"
+            echo "$PACKAGED_FILES"
+            echo "EOF"
+            echo "packaged_notes<<EOF"
+            echo "$PACKAGED_NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Combine packaged files list
         id: all_files
         env:
@@ -456,10 +504,12 @@ jobs:
           NOTES_COLOR_LIQUID: ${{ steps.color_liquid_dir.outputs.packaged_notes }}
           FILES_COLOR_GLOSS: ${{ steps.color_gloss_dir.outputs.packaged_files }}
           NOTES_COLOR_GLOSS: ${{ steps.color_gloss_dir.outputs.packaged_notes }}
+          FILES_COLOR_MONO: ${{ steps.color_mono_dir.outputs.packaged_files }}
+          NOTES_COLOR_MONO: ${{ steps.color_mono_dir.outputs.packaged_notes }}
         run: |
           # Remove empty lines
-          FILES=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" "$FILES_COLOR_BOX" "$FILES_COLOR_GLASS" "$FILES_COLOR_LIQUID" "$FILES_COLOR_GLOSS" | sed '/^$/d')
-          NOTES=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" "$NOTES_COLOR_BOX" "$NOTES_COLOR_GLASS" "$NOTES_COLOR_LIQUID" "$NOTES_COLOR_GLOSS" | sed '/^$/d')
+          FILES=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$FILES_WANXIANGSKIN" "$FILES_YUANSHU" "$FILES_COLOR_RIME" "$FILES_COLOR_BOX" "$FILES_COLOR_GLASS" "$FILES_COLOR_LIQUID" "$FILES_COLOR_GLOSS" "$FILES_COLOR_MONO" | sed '/^$/d')
+          NOTES=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$NOTES_WANXIANGSKIN" "$NOTES_YUANSHU" "$NOTES_COLOR_RIME" "$NOTES_COLOR_BOX" "$NOTES_COLOR_GLASS" "$NOTES_COLOR_LIQUID" "$NOTES_COLOR_GLOSS" "$NOTES_COLOR_MONO" | sed '/^$/d')
           {
             echo "notes<<EOF"
             echo "$NOTES"

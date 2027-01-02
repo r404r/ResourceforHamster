@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify both satin profiles with the existing geometry and contrast inspector."""
+"""Verify the satin monochrome skin with the existing geometry and contrast inspector."""
 
 import argparse
 import hashlib
@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 from check_color_rime import load
 from color_contrast import style_names
 from gloss_layout import key_sizes
@@ -33,29 +33,29 @@ def module(name, path):
 assembly = module("mono_assembly", MONO / "assemble.py")
 
 
-def inspector(profile):
+def inspector():
     """A private inspector instance reuses the exact emitted-pixel checks."""
-    result = module("mono_inspector_" + profile, HERE / "check_color_gloss.py")
-    caps = assembly.caps.engine(profile, "dark")
+    result = module("mono_inspector", HERE / "check_color_gloss.py")
+    caps = assembly.caps.engine("dark")
     result.assembly = SimpleNamespace(caps=SimpleNamespace(
         DESIGN=caps.DESIGN, TILE=caps.TILE, KINDS=caps.KINDS,
         INSETS=caps.INSETS, CHECK_SIZES=caps.CHECK_SIZES,
         LANDSCAPE_SIZES=caps.LANDSCAPE_SIZES,
         rgb=caps.rgb, band=caps.band, kind=caps.kind,
         glyph_box=caps.glyph_box, composite_cap=caps.composite_cap,
-        palette=lambda: assembly.caps.palette(profile),
+        palette=lambda: assembly.caps.palette(),
     ))
     return result
 
 
-def face_contrast(verify, skin, profile, theme):
+def face_contrast(verify, skin, theme):
     """Measure the label ink against opaque emitted cap pixels, including the rim.
 
     The whole em envelope is reported separately: it can leave the key on the
     unchanged upstream layout. It is not the same as label-to-keyface contrast.
     """
-    c = assembly.caps.engine(profile, theme)
-    ink = assembly.caps.colors(profile, theme)["ink"]
+    c = assembly.caps.engine(theme)
+    ink = assembly.caps.colors(theme)["ink"]
     minimum = float("inf")
     worst = None
     for band, kind in ((0, "round"), (8, "wide")):
@@ -75,8 +75,8 @@ def face_contrast(verify, skin, profile, theme):
             "scope": "all opaque cap pixels including rim; normal/pressed; portrait/landscape envelopes"}
 
 
-def check_key_ink(doc, target, profile, theme):
-    expected = assembly.caps.colors(profile, theme)["ink"]
+def check_key_ink(doc, target, theme):
+    expected = assembly.caps.colors(theme)["ink"]
     count = 0
     for key in target["keys"]:
         for state in [doc[key]] + [doc[n] for n in doc[key].get("notification", [])]:
@@ -95,8 +95,8 @@ def check_key_ink(doc, target, profile, theme):
     return count
 
 
-def check_documents(baseline, rendered, skin, profile):
-    verify = inspector(profile)
+def check_documents(baseline, rendered, skin):
+    verify = inspector()
     targets = json.loads((MONO.parent / "color-rime/targets.json").read_text())
     before = {p.relative_to(baseline) for p in baseline.rglob("*.yaml")}
     assert before == {p.relative_to(rendered) for p in rendered.rglob("*.yaml")}, "config set changed"
@@ -113,18 +113,18 @@ def check_documents(baseline, rendered, skin, profile):
         width = (1194 if landscape else 834) if ipad else (844 if landscape else 390)
         dimensions[str(rel)] = {k: sorted(v) for k, v in key_sizes(new, width).items()}
         branches += verify.check_document(old, new, targets[rel.stem], landscape)
-        ink_branches += check_key_ink(new, targets[rel.stem], profile, rel.parts[0])
+        ink_branches += check_key_ink(new, targets[rel.stem], rel.parts[0])
         for group, result in verify.check_contrast(new, targets[rel.stem], skin,
                                                  rel.parts[0], landscape, ipad, str(rel)).items():
             total = totals[rel.parts[0]][group]
             total["minimum"] = min(total["minimum"], result["minimum"])
             total["count"] += result["count"]
-    faces = {theme: face_contrast(verify, skin, profile, theme) for theme in totals}
+    faces = {theme: face_contrast(verify, skin, theme) for theme in totals}
     (rendered.parent / "contrast-details.json").write_text(json.dumps(verify.CONTRAST_REPORT, indent=2) + "\n")
     (rendered.parent / "label-overflows.json").write_text(json.dumps(verify.LABEL_OVERFLOWS, indent=2) + "\n")
     (rendered.parent / "key-sizes.json").write_text(json.dumps(dimensions, indent=2) + "\n")
     for theme, groups in totals.items():
-        assert faces[theme]["minimum"] >= 3, f"{profile}/{theme}/keyface: {faces[theme]['minimum']:.4f} < 3"
+        assert faces[theme]["minimum"] >= 3, f"{theme}/keyface: {faces[theme]['minimum']:.4f} < 3"
         assert groups["candidate"]["minimum"] >= 4.5, "candidate contrast below 4.5"
     print(f"{skin.name}: {len(before)-1} configs; semantic/nonvisual/touch differences 0; {branches} key/notification branches", flush=True)
     print("composited contrast: " + json.dumps(totals), flush=True)
@@ -140,13 +140,13 @@ def render(skin, destination):
     return time.perf_counter() - started
 
 
-def build(out, baseline, profile, version):
-    name = "color-mono-" + profile
+def build(out, baseline, version):
+    name = "color-mono"
     out.mkdir(parents=True, exist_ok=False)
-    skin = assembly.assemble(out / name, version, profile=profile)
+    skin = assembly.assemble(out / name, version)
     rendered = out / "render"
     elapsed = render(skin, rendered)
-    contrast = check_documents(baseline, rendered, skin, profile)
+    contrast = check_documents(baseline, rendered, skin)
     source_zip = out / (name + "-src_" + version + ".cskin")
     assembly.package(skin, source_zip)
     previews = out / "previews"
@@ -155,7 +155,7 @@ def build(out, baseline, profile, version):
         assembly.preview(skin, theme, previews / (name + "-" + theme + ".png"))
     pre = assembly.color.precompiled
     expected = {n: b for n, b in pre.tree_files(skin).items() if not n.startswith("jsonnet/")} | pre.tree_files(rendered)
-    ready = assembly.assemble(out / "precompiled" / name, version, "prerendered", profile)
+    ready = assembly.assemble(out / "precompiled" / name, version, "prerendered")
     archive = out / (name + "_" + version + ".cskin")
     assembly.package(ready, archive)
     pre.validate_package(archive, expected, name)
@@ -177,48 +177,14 @@ def build(out, baseline, profile, version):
     return metrics
 
 
-def compare_dark(a, b):
-    pre = assembly.color.precompiled
-    before = {n: v for n, v in pre.tree_files(a).items() if n.startswith("dark/")}
-    after = {n: v for n, v in pre.tree_files(b).items() if n.startswith("dark/")}
-    assert before and before == after, "A/B dark payload differs"
-    return len(before)
-
-
-def comparison(out, a, b):
-    gloss = assembly.module("mono_comparison_gloss", MONO.parent / "color-gloss/assemble.py")
-    skin = gloss.assemble(out / "reference" / "color-gloss", "comparison")
-    paths = {}
-    for theme in ("light", "dark"):
-        path = out / ("color-gloss-" + theme + ".png")
-        gloss.preview(skin, theme, path)
-        paths[theme] = path
-    width, header, row_height = 1170, 140, 1200
-    canvas = Image.new("RGB", (width * 3, header + row_height * 2), "#202328")
-    draw = ImageDraw.Draw(canvas)
-    font = ImageFont.truetype("DejaVuSans.ttf", 42)
-    draw.text((24, 12), "Rendered configuration + atlas; not device screenshots", font=font, fill="white")
-    for column, (name, root) in enumerate((("color-gloss", None), ("color-mono-a", a), ("color-mono-b", b))):
-        draw.text((column * width + 24, 76), name, font=font, fill="white")
-        for row, theme in enumerate(("light", "dark")):
-            path = paths[theme] if root is None else root / "previews" / (name + "-" + theme + ".png")
-            with Image.open(path) as image:
-                canvas.paste(image, (column * width, header + row * row_height + (96 if root is None else 0)))
-    canvas.save(out / "color-mono-vs-gloss.png")
-
-
-def run(out, baseline=None, version="v-r1", previews=True):
+def run(out, baseline=None, version="v-final"):
     out = out.resolve()
     assert out != REPO and REPO not in out.parents, "output outside repository"
     out.mkdir(parents=True, exist_ok=False)
     if baseline is None:
         baseline = out / "baseline"
         subprocess.run([sys.executable, str(HERE / "render.py"), str(SOURCE / "jsonnet"), str(baseline)], check=True)
-    metrics = [build(out / p, baseline, p, version) for p in ("a", "b")]
-    dark_files = compare_dark(out / "a/precompiled/color-mono-a", out / "b/precompiled/color-mono-b")
-    if previews:
-        comparison(out, out / "a", out / "b")
-    report = {"profiles": metrics, "identical_dark_files": dark_files}
+    report = build(out / "skin", baseline, version)
     (out / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
     return report
@@ -228,7 +194,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path)
-    parser.add_argument("--version", default="v-r1")
+    parser.add_argument("--version", default="v-final")
     args = parser.parse_args()
     run(args.output, args.baseline, args.version)
 

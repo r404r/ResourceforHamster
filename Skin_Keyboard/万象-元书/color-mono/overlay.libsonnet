@@ -2,7 +2,7 @@
 local original = import './wanxiang-overlay.libsonnet';
 local palettes = import './color-palette.json';
 local targets = import './color-targets.json';
-local name = 'color-mono-' + palettes.profile;
+local name = 'color-mono';
 local bgName(key, style) = 'colorRime_' + key + '_' + style;
 local band(key, m) = if std.member(['spaceButton', 'spaceFirstButton', 'spaceSecondButton'], key) then 9
                      else if std.length(key) == 7 && std.substr(key, 1, 6) == 'Button' then m else 8;

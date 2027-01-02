@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble one independently named satin profile from unchanged public sources."""
+"""Assemble the single satin monochrome skin from unchanged public sources."""
 
 import argparse
 import importlib.util
@@ -26,24 +26,21 @@ caps = module("mono_assets", HERE / "generate_assets.py")
 renderer = module("mono_preview", HERE / "preview.py")
 
 
-def profile_of(output):
-    name = Path(output).name
-    if name not in {"color-mono-a", "color-mono-b"}:
-        raise ValueError("skin root must be color-mono-a or color-mono-b")
-    return name[-1]
+def copy_demo(output):
+    """Preserve the accepted device screenshot in both package modes."""
+    shutil.copy2(HERE / "demo.png", output / "demo.png")
 
 
 def preview(output, theme="dark", destination=None):
-    return renderer.preview(output, caps, theme, destination, profile_of(output))
+    return renderer.preview(output, caps, theme, destination)
 
 
-def assemble(output, version=None, mode="source", profile="a"):
-    caps.require_profile(profile)
+def assemble(output, version=None, mode="source"):
     output = output.resolve()
     if mode not in {"source", "prerendered"}:
         raise ValueError("unknown assembly mode")
-    if profile_of(output) != profile:
-        raise ValueError("output name must match profile")
+    if output.name != "color-mono":
+        raise ValueError("output name must be color-mono")
     if output == REPO or REPO in output.parents:
         raise ValueError("assemble outside repository")
     if output.exists():
@@ -57,21 +54,21 @@ def assemble(output, version=None, mode="source", profile="a"):
     jdir = output / "jsonnet"
     (jdir / "overlay.libsonnet").rename(jdir / reserved)
     shutil.copy2(HERE / "overlay.libsonnet", jdir / "overlay.libsonnet")
-    (jdir / "color-palette.json").write_text(json.dumps(caps.palette(profile) | {"profile": profile}, indent=2) + "\n")
+    (jdir / "color-palette.json").write_text(json.dumps(caps.palette(), indent=2) + "\n")
     config = yaml.safe_load((output / "config.yaml").read_text())
     (output / "config.yaml").write_text(yaml.safe_dump(config | {"name": output.name}, allow_unicode=True, sort_keys=False))
     (output / "README.md").rename(output / "COLOR-RIME-README.md")
     shutil.copy2(HERE / "PACKAGE-README.md", output / "README.md")
     shutil.copy2(HERE / "THIRD-PARTY-NOTICES.txt", output / "THIRD-PARTY-NOTICES.txt")
-    caps.generate(output, profile)
-    preview(output)
+    caps.generate(output)
+    copy_demo(output)
     if mode == "prerendered":
-        color.precompiled.prerender(output, lambda _: None)
+        color.precompiled.prerender(output, copy_demo)
     return output
 
 
 def validate_payload(archive, expected, root):
-    profile = profile_of(Path(root))
+    assert root == "color-mono", "invalid skin root"
     with ZipFile(archive) as bundle:
         entries = bundle.infolist()
         names = [e.filename for e in entries]
@@ -89,16 +86,17 @@ def validate_payload(archive, expected, root):
                 files["/".join(path.parts[1:])] = bundle.read(entry)
         required = {root + "/"} | {str(p) + "/" for name in files for p in (PurePosixPath(root) / name).parents if str(p) != "."}
         assert required == directories, "missing or unexpected directory entries"
+        assert files["demo.png"] == (HERE / "demo.png").read_bytes(), "demo.png differs from source screenshot"
         assert files == expected, "payload differs from expected source bytes"
         assert yaml.safe_load(files["config.yaml"])["name"] == root, "display mismatch"
         assert bundle.testzip() is None, "CRC failed"
         for theme in ("light", "dark"):
-            for stem, data in caps.asset_bytes(profile, theme).items():
+            for stem, data in caps.asset_bytes(theme).items():
                 for ext, content in zip(("png", "yaml"), data):
                     assert files[f"{theme}/resources/{stem}.{ext}"] == content, "altered mono asset"
         if "jsonnet/overlay.libsonnet" in files:
             assert files["jsonnet/overlay.libsonnet"] == (HERE / "overlay.libsonnet").read_bytes(), "overlay mismatch"
-            assert json.loads(files["jsonnet/color-palette.json"]) == caps.palette(profile) | {"profile": profile}, "palette mismatch"
+            assert json.loads(files["jsonnet/color-palette.json"]) == caps.palette(), "palette mismatch"
         else:
             color.precompiled.validate_package(archive, expected, root)
     return len(files)
@@ -133,9 +131,8 @@ def package(output, archive):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--profile", choices=["a", "b"], default="a")
     parser.add_argument("--mode", choices=["source", "prerendered"], default="source")
-    parser.add_argument("--version", default="v-r1")
+    parser.add_argument("--version", default="v-final")
     parser.add_argument("--package", type=Path)
     parser.add_argument("--previews", type=Path)
     args = parser.parse_args()
@@ -147,7 +144,7 @@ def main():
         if args.mode != "source":
             parser.error("export previews from source mode")
         previews.mkdir(parents=True, exist_ok=False)
-    output = assemble(args.output, args.version, args.mode, args.profile)
+    output = assemble(args.output, args.version, args.mode)
     if args.package:
         package(output, args.package)
     if args.previews:

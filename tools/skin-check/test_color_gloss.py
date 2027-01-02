@@ -317,7 +317,8 @@ class GlossTests(unittest.TestCase):
             if step.get("id") != "all_files":
                 self.assertEqual(step, current)
         added = [s for s in new if s["name"] not in {s["name"] for s in old}]
-        expected = [] if any(s.get("id") == "color_gloss_dir" for s in old) else ["color_gloss_dir"]
+        expected = [key for key in ("color_gloss_dir", "color_mono_dir")
+                    if not any(s.get("id") == key for s in old)]
         self.assertEqual([s["id"] for s in added], expected)
         gloss = [s for s in new if s.get("id") == "color_gloss_dir"]
         self.assertEqual(len(gloss), 1)

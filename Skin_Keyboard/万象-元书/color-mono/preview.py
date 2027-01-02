@@ -89,10 +89,10 @@ def render_document(output, theme):
     )
 
 
-def preview(output, assets, theme="dark", destination=None, profile="a"):
+def preview(output, assets, theme="dark", destination=None):
     """Actual YAML layout at 390pt/3x; fonts and SF icons remain local approximations."""
     doc = render_document(output, theme)
-    caps = assets.engine(profile, theme)
+    caps = assets.engine(theme)
     p = caps.DESIGN
     from PIL import ImageColor
 
@@ -230,6 +230,6 @@ def preview(output, assets, theme="dark", destination=None, profile="a"):
     banner = Image.new("RGB", (image.width, image.height + 96), "#202328")
     banner.paste(image.convert("RGB"), (0, 96))
     caption = ImageDraw.Draw(banner)
-    caption.text((24, 10), f"color-mono-{profile} / {theme} / 390 pt at 3x", font=small, fill="white")
+    caption.text((24, 10), f"color-mono / {theme} / 390 pt at 3x", font=small, fill="white")
     caption.text((24, 52), "Rendered configuration + atlas; not a device screenshot", font=ImageFont.truetype("DejaVuSans.ttf", 26), fill="#D0D3DA")
     banner.save(destination or output / "demo.png")

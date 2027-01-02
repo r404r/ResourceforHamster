@@ -16,24 +16,17 @@ INSETS = GEOMETRY["insets"]
 KINDS = ("round", "wide")
 
 
-def require_profile(profile):
-    if profile not in DESIGN["profiles"]:
-        raise ValueError("unknown mono profile")
-    return profile
-
-
-def colors(profile, theme):
-    require_profile(profile)
+def colors(theme):
     if theme not in {"light", "dark"}:
         raise ValueError("unknown appearance")
-    return DESIGN[theme] | (DESIGN["profiles"][profile] if theme == "light" else {})
+    return DESIGN[theme]
 
 
-@lru_cache(maxsize=4)
-def engine(profile, theme):
+@lru_cache(maxsize=2)
+def engine(theme):
     """No globals or caches in the existing skin modules are modified."""
-    p = colors(profile, theme)
-    spec = importlib.util.spec_from_file_location("mono_caps_" + profile + theme,
+    p = colors(theme)
+    spec = importlib.util.spec_from_file_location("mono_caps_" + theme,
                                                  GLOSS / "generate_assets.py")
     result = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(result)
@@ -74,21 +67,21 @@ def engine(profile, theme):
     return result
 
 
-@lru_cache(maxsize=2)
-def palette(profile="a"):
-    return {theme: engine(profile, theme).palette()[theme] for theme in ("light", "dark")}
+@lru_cache(maxsize=1)
+def palette():
+    return {theme: engine(theme).palette()[theme] for theme in ("light", "dark")}
 
 
-def asset_bytes(profile, theme):
-    e = engine(profile, theme)
+def asset_bytes(theme):
+    e = engine(theme)
     return {"color-gloss-caps": e.atlas_bytes(theme),
             "color-gloss-bowls": e.bowl_atlas_bytes(),
             "color-gloss-field": e.background_bytes(theme)}
 
 
-def generate(output, profile):
+def generate(output):
     for theme in ("light", "dark"):
-        for stem, data in asset_bytes(profile, theme).items():
+        for stem, data in asset_bytes(theme).items():
             for ext, content in zip(("png", "yaml"), data):
                 path = output / theme / "resources" / (stem + "." + ext)
                 if path.exists():
