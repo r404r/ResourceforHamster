@@ -1,0 +1,24 @@
+{
+  "gloss_scale": 0.35,
+  "light": {
+    "canvas": "#D0D3DA",
+    "chrome_ink": "#000000",
+    "selected": "#FFFFFF",
+    "pressed": "#ABB0BA",
+    "shadow": "#797B7E"
+  },
+  "dark": {
+    "canvas": "#171719",
+    "chrome_ink": "#F9FDFE",
+    "ink": "#F9FDFE",
+    "letter": "#4A4F57",
+    "function": "#33373D",
+    "selected": "#363A40",
+    "pressed": "#2B2F35",
+    "shadow": "#101114"
+  },
+  "profiles": {
+    "a": {"ink": "#F9FDFE", "letter": "#737B85", "function": "#646B75"},
+    "b": {"ink": "#3A3F47", "letter": "#F2F3F5", "function": "#DCDFE4"}
+  }
+}

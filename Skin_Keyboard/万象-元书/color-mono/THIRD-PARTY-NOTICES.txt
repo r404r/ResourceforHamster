@@ -1,0 +1,3 @@
+Color-mono resources reuse the mathematical shapes and lighting functions of color-gloss.
+Inherited WanxiangSkin code and resources retain WANXIANG-LICENSE and upstream notices.
+No reference photograph pixels or third-party skin images are included.
