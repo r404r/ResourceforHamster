@@ -63,12 +63,30 @@ def assemble(output, version=None, mode="source"):
     shutil.copy2(HERE / "PACKAGE-README.md", output / "README.md")
     caps.generate(output)
     shutil.copy2(HERE / "THIRD-PARTY-NOTICES.txt", output / "THIRD-PARTY-NOTICES.txt")
+    copy_demo(output)
     if mode == "prerendered":
-        color.precompiled.prerender(output, preview)
+        color.precompiled.prerender(output, copy_demo)
     return output
 
 
 nine_slice = caps.nine_slice
+
+
+def copy_demo(output):
+    """Keep the device screenshot byte-identical in both package modes."""
+    shutil.copy2(HERE / "demo.png", output / "demo.png")
+
+
+def validate_demo(archive):
+    with ZipFile(archive) as bundle:
+        assert (
+            bundle.read("color-gloss/demo.png") == (HERE / "demo.png").read_bytes()
+        ), "demo.png differs from source screenshot"
+
+
+def package(output, archive):
+    color.package(output, archive, preview_fn=copy_demo, validate_fn=validate_package)
+    validate_demo(archive)
 
 
 def fraction(value, default=0):
@@ -315,6 +333,9 @@ def validate_package(archive):
         }
         assert needed == directories, "missing or unexpected directory entries"
         config = yaml.safe_load(files["config.yaml"])
+        assert (
+            files["demo.png"] == (HERE / "demo.png").read_bytes()
+        ), "demo.png differs from source screenshot"
         assert config["name"] == root, "display name mismatch"
         assert json.loads(files["jsonnet/color-palette.json"]) == caps.palette(), "palette mismatch"
         assert (
@@ -389,9 +410,7 @@ def main():
         previews.mkdir(parents=True, exist_ok=False)
     output = assemble(args.output, args.version, args.mode)
     if args.package:
-        color.package(
-            output, args.package, preview_fn=preview, validate_fn=validate_package
-        )
+        package(output, args.package)
     if args.previews:
         for theme in ("light", "dark"):
             preview(output, theme, args.previews / (output.name + "-" + theme + ".png"))

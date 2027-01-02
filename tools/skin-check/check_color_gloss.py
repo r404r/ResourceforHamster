@@ -687,12 +687,7 @@ def main():
     elapsed = time.perf_counter() - started
     totals = check(baseline, rendered, skin)
     source_zip = out / (name + "-src.cskin")
-    assembly.color.package(
-        skin,
-        source_zip,
-        preview_fn=assembly.preview,
-        validate_fn=assembly.validate_package,
-    )
+    assembly.package(skin, source_zip)
     previews = out / "previews"
     previews.mkdir(exist_ok=True)
     for theme in ("light", "dark"):
@@ -707,7 +702,7 @@ def main():
         out / "precompiled" / name, args.version, "prerendered"
     )
     archive = out / (name + ".cskin")
-    assembly.color.package(ready, archive)
+    assembly.package(ready, archive)
     pre.validate_package(archive, expected, name)
     generated = [p for p in skin.rglob("resources/color-gloss*.png")]
     png_bytes = sum(p.stat().st_size for p in generated)
